@@ -1,4 +1,4 @@
-import { cacheLife } from "next/cache";
+import { io } from "next/cache";
 import type { Metadata } from "next";
 import {
   fetchNextFixture,
@@ -25,13 +25,19 @@ export const metadata: Metadata = {
   description: "Actualidad, partidos, clasificación y actualidad del Real Sporting de Gijón.",
 };
 
+/**
+ * Home dashboard. Intentionally not wrapped in `use cache`: the spotlight match flips
+ * from fixture to final score within minutes, and a cached shell would serve the
+ * pre-match kickoff time until it revalidated. `io()` keeps this content out of the
+ * static shell (the route's `loading.tsx` is the fallback) and the shared L2 sports
+ * cache keeps the per-request cost low.
+ */
 export default async function HomePage() {
-  "use cache";
-  cacheLife("minutes");
+  await io();
   let standings: readonly DomainStandingRow[] = [];
   let match: DomainMatchSummary | null = null;
   let nextFixture: DomainMatchSummary | null = null;
-  // Cookie-free client so this cached page reads the shared L2 sports cache
+  // Cookie-free client so this page reads the shared L2 sports cache
   // instead of hitting ESPN/FotMob cold on every instance.
   const supabase = createPublicClient();
 
