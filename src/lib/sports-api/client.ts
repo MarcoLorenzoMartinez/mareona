@@ -15,7 +15,9 @@ import {
 } from "./types.ts";
 import {
   getCachedPayload,
+  getCachedSnapshot,
   setCachedPayload,
+  TTL_LIVE_MS,
   TTL_STANDINGS_MS,
   TTL_FIXTURES_MS,
   TTL_SQUAD_MS,
@@ -36,6 +38,7 @@ import {
 } from "./espn.ts";
 import { ensureUniqueShotIds, fetchFotMobAdvancedStats } from "./fotmob.ts";
 import { fetchSportingCopaMatches } from "./copa.ts";
+import { composeSeasonMatches } from "./season-sources.ts";
 import { fetchFotMobMatchDetail } from "./fotmob-match-detail.ts";
 import { resolveSpotlightFixture } from "./spotlight-fixture.ts";
 import { triggerCardSyncForFinishedMatch } from "../cards/card-catalog-sync.ts";
@@ -391,67 +394,72 @@ export async function fetchSportingSeasonMatches(
 
   const cacheKey = `sporting_season_matches_${SPORTING_GIJON_TEAM_ID}`;
 
-  // 1. Try reading valid cache from Supabase if client is supplied
+  // 1. Try reading the shared cache; an expired row is kept as a fallback if providers fail
+  let lastKnownMatches: readonly DomainMatchSummary[] | null = null;
   if (supabase) {
-    const cached = await getCachedPayload<DomainMatchSummary[]>(supabase, cacheKey);
-    if (cached) {
-      if (hasStaleScheduledMatch(cached, now)) {
-        // A scheduled match has entered the kickoff window; re-fetch from vendor to detect live kickoff
-      } else {
-        const ttl = resolveSeasonMatchesTtlMs(cached, false, now);
+    const snapshot = await getCachedSnapshot<DomainMatchSummary[]>(supabase, cacheKey);
+    if (snapshot) {
+      lastKnownMatches = snapshot.payload;
+      // A scheduled match inside the kickoff window forces a re-fetch to detect live kickoff
+      if (snapshot.isFresh && !hasStaleScheduledMatch(snapshot.payload, now)) {
+        const ttl = resolveSeasonMatchesTtlMs(snapshot.payload, false, now);
         memoryCachedSeasonMatches = {
-          data: cached,
+          data: snapshot.payload,
           expiresAt: now + ttl,
         };
-        return cached;
+        return snapshot.payload;
       }
     }
   }
+  lastKnownMatches ??= memoryCachedSeasonMatches?.data ?? null;
 
-  // 2. Fetch live full season matches from ESPN (League) and FotMob (Copa del Rey)
-  try {
-    const [leagueMatches, copaMatches] = await Promise.all([
-      fetchEspnSportingSeasonMatches(),
-      fetchSportingCopaMatches(),
-    ]);
-
-    const matches = [...leagueMatches, ...copaMatches].sort(
-      (a, b) => new Date(a.kickoffAt).getTime() - new Date(b.kickoffAt).getTime()
+  // 2. Fetch league (ESPN) and cup (FotMob) independently so one outage cannot hide the other
+  const [league, copa] = await Promise.allSettled([
+    fetchEspnSportingSeasonMatches(),
+    fetchSportingCopaMatches(),
+  ]);
+  if (league.status === "rejected" || copa.status === "rejected") {
+    sportsLog.warn(
+      "Sporting season provider failed; reusing last known matches for the failed source",
+      { league: league.status, copa: copa.status }
     );
-
-    if (matches.length > 0) {
-      const hasUpcoming = matches.some((m) => m.status !== "finished");
-      // Mid-season schedule must contain upcoming fixtures. If none are present and total matches < 38,
-      // it indicates an incomplete vendor fetch (e.g. rate limit on fixture=true).
-      // Use a short 15s TTL instead of 12h so subsequent requests can recover promptly.
-      const isSuspiciousPartial = !hasUpcoming && matches.length < 38;
-      if (isSuspiciousPartial) {
-        sportsLog.warn(
-          "Sporting season matches schedule missing upcoming fixtures mid-season; using short TTL fallback",
-          { totalMatches: matches.length }
-        );
-      }
-      const ttl = resolveSeasonMatchesTtlMs(matches, isSuspiciousPartial, now);
-      memoryCachedSeasonMatches = {
-        data: matches,
-        expiresAt: now + ttl,
-      };
-
-      if (supabase && !isSuspiciousPartial) {
-        await setCachedPayload(
-          supabase,
-          cacheKey,
-          matches as unknown as Record<string, unknown>[],
-          ttl
-        );
-      }
-      return matches;
-    }
-  } catch {
-    // If live fetch fails, return empty list (no mock data in production)
   }
 
-  return [];
+  const composed = composeSeasonMatches({ league, copa, stale: lastKnownMatches });
+  if (!composed || composed.matches.length === 0) {
+    // No mock data in production: an unavailable calendar is reported as empty
+    return [];
+  }
+
+  const { matches, isComplete } = composed;
+  const hasUpcoming = matches.some((m) => m.status !== "finished");
+  // Mid-season schedule must contain upcoming fixtures. If none are present and total matches < 38,
+  // it indicates an incomplete vendor fetch (e.g. rate limit on fixture=true).
+  const isSuspiciousPartial = !hasUpcoming && matches.length < 38;
+  if (isSuspiciousPartial) {
+    sportsLog.warn(
+      "Sporting season matches schedule missing upcoming fixtures mid-season; using short TTL fallback",
+      { totalMatches: matches.length }
+    );
+  }
+  // Degraded lists retry within a minute instead of being pinned for 12h
+  const baseTtl = resolveSeasonMatchesTtlMs(matches, isSuspiciousPartial, now);
+  const ttl = isComplete ? baseTtl : Math.min(baseTtl, TTL_LIVE_MS);
+  memoryCachedSeasonMatches = {
+    data: matches,
+    expiresAt: now + ttl,
+  };
+
+  // Only a complete, plausible list may overwrite the shared snapshot other instances rely on
+  if (supabase && isComplete && !isSuspiciousPartial) {
+    await setCachedPayload(
+      supabase,
+      cacheKey,
+      matches as unknown as Record<string, unknown>[],
+      ttl
+    );
+  }
+  return matches;
 }
 
 /**

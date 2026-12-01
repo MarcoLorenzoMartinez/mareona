@@ -50,6 +50,36 @@ export function isCacheValid(expiresAt: string): boolean {
   return new Date(expiresAt).getTime() > Date.now();
 }
 
+export interface CachedSnapshot<T> {
+  readonly payload: T;
+  readonly isFresh: boolean;
+}
+
+/**
+ * Reads a cached payload together with its freshness, keeping expired rows so
+ * callers can fall back to them when the upstream provider is failing.
+ *
+ * @param supabase Scoped Supabase server client.
+ * @param cacheKey Unique deterministic cache key.
+ * @returns The stored payload flagged fresh/stale, or null if no row exists.
+ */
+export async function getCachedSnapshot<T>(
+  supabase: SupabaseServerClient,
+  cacheKey: string
+): Promise<CachedSnapshot<T> | null> {
+  const { data, error } = await supabase
+    .from("external_api_cache")
+    .select("payload, expires_at")
+    .eq("cache_key", cacheKey)
+    .single();
+
+  if (error || !data) {
+    return null;
+  }
+
+  return { payload: data.payload as T, isFresh: isCacheValid(data.expires_at) };
+}
+
 /**
  * Retrieves a cached JSON payload from Supabase external_api_cache if not expired.
  *
@@ -61,21 +91,8 @@ export async function getCachedPayload<T>(
   supabase: SupabaseServerClient,
   cacheKey: string
 ): Promise<T | null> {
-  const { data, error } = await supabase
-    .from("external_api_cache")
-    .select("payload, expires_at")
-    .eq("cache_key", cacheKey)
-    .single();
-
-  if (error || !data) {
-    return null;
-  }
-
-  if (!isCacheValid(data.expires_at)) {
-    return null;
-  }
-
-  return data.payload as T;
+  const snapshot = await getCachedSnapshot<T>(supabase, cacheKey);
+  return snapshot?.isFresh ? snapshot.payload : null;
 }
 
 /**

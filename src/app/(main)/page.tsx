@@ -11,6 +11,7 @@ import {
   type DomainStandingRow,
   type DomainMatchSummary,
 } from "@/lib/sports-api/types";
+import { createPublicClient } from "@/lib/supabase/public";
 import { getEphemeridesForDay } from "@/lib/historical/ephemerides-service";
 import { getMadridMonthDay, pickFeaturedEphemeris } from "@/lib/historical/featured-ephemeris";
 import { NextFixtureHero } from "./temporada/next-fixture-hero";
@@ -30,12 +31,15 @@ export default async function HomePage() {
   let standings: readonly DomainStandingRow[] = [];
   let match: DomainMatchSummary | null = null;
   let nextFixture: DomainMatchSummary | null = null;
+  // Cookie-free client so this cached page reads the shared L2 sports cache
+  // instead of hitting ESPN/FotMob cold on every instance.
+  const supabase = createPublicClient();
 
   try {
     const [standingsRes, matchRes, nextRes] = await Promise.allSettled([
-      fetchStandings(undefined, undefined, { includeSplits: false }),
-      fetchSpotlightFixture(),
-      fetchNextFixture(),
+      fetchStandings(undefined, supabase, { includeSplits: false }),
+      fetchSpotlightFixture(supabase),
+      fetchNextFixture(supabase),
     ]);
 
     if (standingsRes.status === "fulfilled" && standingsRes.value.length > 0) {

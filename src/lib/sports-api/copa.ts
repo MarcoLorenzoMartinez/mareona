@@ -7,6 +7,9 @@ import {
 
 const FOTMOB_SPORTING_ID = 9869;
 
+/** Canonical competition label; also used to split cup matches out of cached season lists. */
+export const COPA_COMPETITION_NAME = "Copa del Rey";
+
 export interface FotMobTeamFixtureItem {
   readonly id: number;
   readonly home: { readonly id: number; readonly name: string; readonly score?: number | null };
@@ -79,7 +82,7 @@ export function mapFotMobCopaFixtureToDomain(
 
   return {
     externalId: String(f.id),
-    competition: "Copa del Rey",
+    competition: COPA_COMPETITION_NAME,
     roundName,
     season: getSeasonLabel(),
     matchday: null,
@@ -108,59 +111,55 @@ export function mapFotMobCopaFixtureToDomain(
  * Fetches the official Copa del Rey matches for Real Sporting from FotMob schedule.
  *
  * @returns Array of DomainMatchSummary items corresponding to Copa del Rey fixtures.
+ * @throws Error when FotMob is unreachable or answers with an error, so callers can
+ *   tell an outage apart from a season with no cup fixtures.
  */
 export async function fetchSportingCopaMatches(): Promise<readonly DomainMatchSummary[]> {
-  try {
-    const url = `https://www.fotmob.com/api/data/teams?id=${FOTMOB_SPORTING_ID}`;
-    const res = await fetch(url, {
-      method: "GET",
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
-      },
-      next: { revalidate: 3600 },
-    });
+  const url = `https://www.fotmob.com/api/data/teams?id=${FOTMOB_SPORTING_ID}`;
+  const res = await fetch(url, {
+    method: "GET",
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
+    },
+    next: { revalidate: 3600 },
+  });
 
-    if (!res.ok) {
-      return [];
-    }
-
-    const json = (await res.json()) as FotMobTeamResponse;
-    const fixtures = json.fixtures?.allFixtures?.fixtures ?? [];
-
-    const copaFixtures = fixtures.filter((f) =>
-      f.tournament?.name?.toLowerCase().includes("copa")
-    );
-
-    const matches = await Promise.all(
-      copaFixtures.map(async (f) => {
-        let roundName: string | null = null;
-        try {
-          const detailUrl = `https://www.fotmob.com/api/data/matchDetails?matchId=${f.id}`;
-          const detailRes = await fetch(detailUrl, {
-            headers: {
-              "User-Agent":
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
-            },
-            next: { revalidate: 3600 },
-          });
-          if (detailRes.ok) {
-            const detailData = (await detailRes.json()) as {
-              general?: { matchRound?: string; leagueRoundName?: string };
-            };
-            roundName = formatCopaRound(
-              detailData.general?.matchRound || detailData.general?.leagueRoundName
-            );
-          }
-        } catch {
-          // Graceful fallback to null roundName
-        }
-        return mapFotMobCopaFixtureToDomain(f, roundName);
-      })
-    );
-
-    return matches;
-  } catch {
-    return [];
+  if (!res.ok) {
+    throw new Error(`FotMob team request failed with status ${res.status}`);
   }
+
+  const json = (await res.json()) as FotMobTeamResponse;
+  const fixtures = json.fixtures?.allFixtures?.fixtures ?? [];
+
+  const copaFixtures = fixtures.filter((f) =>
+    f.tournament?.name?.toLowerCase().includes("copa")
+  );
+
+  return Promise.all(
+    copaFixtures.map(async (f) => {
+      let roundName: string | null = null;
+      try {
+        const detailUrl = `https://www.fotmob.com/api/data/matchDetails?matchId=${f.id}`;
+        const detailRes = await fetch(detailUrl, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
+          },
+          next: { revalidate: 3600 },
+        });
+        if (detailRes.ok) {
+          const detailData = (await detailRes.json()) as {
+            general?: { matchRound?: string; leagueRoundName?: string };
+          };
+          roundName = formatCopaRound(
+            detailData.general?.matchRound || detailData.general?.leagueRoundName
+          );
+        }
+      } catch {
+        // The round label is cosmetic; the fixture itself is already valid.
+      }
+      return mapFotMobCopaFixtureToDomain(f, roundName);
+    })
+  );
 }

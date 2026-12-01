@@ -416,19 +416,24 @@ export async function fetchEspnSportingSeasonMatches(): Promise<readonly DomainM
   const pastEvents: EspnEvent[] = [];
   const upcomingEvents: EspnEvent[] = [];
 
-  if (pastRes.status === "fulfilled" && pastRes.value.ok) {
-    const pastData = (await pastRes.value.json()) as { events?: EspnEvent[] };
-    if (pastData.events) {
-      // Past events are delivered reverse-chronological by ESPN (Jornada 9 down to Jornada 1)
-      pastEvents.push(...[...pastData.events].reverse());
-    }
+  // A failed half would yield a plausible but truncated calendar, so any failure aborts
+  // the whole fetch; only an OK response with zero events is a legitimate empty list.
+  if (pastRes.status !== "fulfilled" || !pastRes.value.ok) {
+    throw new Error("ESPN schedule request failed (past fixtures)");
+  }
+  if (upcomingRes.status !== "fulfilled" || !upcomingRes.value.ok) {
+    throw new Error("ESPN schedule request failed (upcoming fixtures)");
   }
 
-  if (upcomingRes.status === "fulfilled" && upcomingRes.value.ok) {
-    const upcomingData = (await upcomingRes.value.json()) as { events?: EspnEvent[] };
-    if (upcomingData.events) {
-      upcomingEvents.push(...upcomingData.events);
-    }
+  const pastData = (await pastRes.value.json()) as { events?: EspnEvent[] };
+  if (pastData.events) {
+    // Past events are delivered reverse-chronological by ESPN (Jornada 9 down to Jornada 1)
+    pastEvents.push(...[...pastData.events].reverse());
+  }
+
+  const upcomingData = (await upcomingRes.value.json()) as { events?: EspnEvent[] };
+  if (upcomingData.events) {
+    upcomingEvents.push(...upcomingData.events);
   }
 
   const allEvents = [...pastEvents, ...upcomingEvents];
