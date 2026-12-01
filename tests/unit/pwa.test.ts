@@ -120,10 +120,28 @@ describe("Service worker precache list", () => {
     }
   });
 
-  it("precaches the home shell '/' with timeout fallback for congested networks", () => {
+  it("keeps the archive/games timeout race but never races the home page against a cached copy", () => {
     assert.ok(swSource.includes('HOME_SHELL_PATH = "/"'));
-    assert.ok(swSource.includes("isFastShellRoute"));
     assert.ok(swSource.includes("NAVIGATION_TIMEOUT_MS = 6000"));
+    assert.ok(swSource.includes("async function handleHomeNavigation"));
+  });
+
+  it("serves the cached home only when the network fails, errors or hangs for a long time", () => {
+    const homeHandler = swSource.slice(
+      swSource.indexOf("async function handleHomeNavigation"),
+      swSource.indexOf("async function handleNavigation")
+    );
+    assert.ok(homeHandler.length > 0, "home handler must be defined before handleNavigation");
+    assert.match(swSource, /HOME_NETWORK_TIMEOUT_MS = 15000/);
+    assert.ok(homeHandler.includes("HOME_NETWORK_TIMEOUT_MS"));
+    assert.ok(!homeHandler.includes("NAVIGATION_TIMEOUT_MS"), "home must not use the short race");
+    assert.match(homeHandler, /status >= 500/);
+    assert.ok(homeHandler.includes("offlineFallback()"));
+  });
+
+  it("bumps the cache version so installed apps drop previously cached stale home copies", () => {
+    assert.ok(!swSource.includes('VERSION = "v8"'));
+    assert.match(swSource, /const VERSION = "v\d+"/);
   });
 
   it("never caches live or personal routes", () => {

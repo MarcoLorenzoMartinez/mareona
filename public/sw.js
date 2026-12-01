@@ -7,7 +7,7 @@
  * Everything else — live scores, auth, Supabase, API routes, Server Actions — always
  * goes to the network so users never see stale or cross-account data.
  */
-const VERSION = "v8";
+const VERSION = "v9";
 const SHELL_CACHE = `mareona-shell-${VERSION}`;
 const STATIC_CACHE = `mareona-static-${VERSION}`;
 const IMAGE_CACHE = `mareona-images-${VERSION}`;
@@ -37,6 +37,9 @@ const ARCHIVE_PREFIX = "/historico/";
 const IMAGE_PREFIXES = ["/crests/", "/flags/", "/images/", "/stadiums/", "/icons/", "/_next/image"];
 
 const NAVIGATION_TIMEOUT_MS = 6000;
+// The home page shows live match data, so a cached copy is only a last resort when the
+// network errors or stays unresponsive far longer than the archive routes tolerate.
+const HOME_NETWORK_TIMEOUT_MS = 15000;
 const MAX_STATIC_ENTRIES = 300;
 const MAX_IMAGE_ENTRIES = 150;
 const STATIC_ASSET_PATTERN =
@@ -137,13 +140,53 @@ async function offlineFallback() {
 }
 
 /**
+ * Network-only for the home page while the connection works: it renders the live match
+ * result, so serving a stored copy (even for a few seconds) would show an outdated score or
+ * kickoff time. The stored copy only covers real offline use, server errors and links that
+ * hang past HOME_NETWORK_TIMEOUT_MS. Successful responses keep refreshing that copy and
+ * its JS/CSS chunks so the offline fallback can still hydrate.
+ */
+async function handleHomeNavigation(event, url) {
+  const cache = await caches.open(SHELL_CACHE);
+  const key = pageKey(url);
+
+  const network = fetch(event.request).then((response) => {
+    if (response.status >= 500) throw new Error(`Home responded ${response.status}`);
+    if (isCacheablePage(response)) {
+      cache.put(key, response.clone());
+      response
+        .clone()
+        .text()
+        .then((html) => precacheStaticAssets(html))
+        .catch(() => undefined);
+    }
+    return response;
+  });
+  event.waitUntil(network.catch(() => undefined));
+
+  const timeout = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error("Home navigation timed out")), HOME_NETWORK_TIMEOUT_MS)
+  );
+
+  try {
+    return await Promise.race([network, timeout]);
+  } catch {
+    return (await cache.match(key)) || offlineFallback();
+  }
+}
+
+/**
  * Network-first with a short timeout: on a saturated stadium connection a cached
  * copy beats waiting, while the network request keeps running to refresh the cache.
  */
 async function handleNavigation(event) {
   const url = new URL(event.request.url);
 
-  if (!isOfflineCapable(url.pathname) && !isFastShellRoute(url.pathname)) {
+  if (isFastShellRoute(url.pathname)) {
+    return handleHomeNavigation(event, url);
+  }
+
+  if (!isOfflineCapable(url.pathname)) {
     try {
       return await fetch(event.request);
     } catch {
@@ -158,14 +201,6 @@ async function handleNavigation(event) {
   const network = fetch(event.request).then((response) => {
     if (isCacheablePage(response)) {
       cache.put(key, response.clone());
-      // Keep `/` static JS/CSS chunks warm in STATIC_CACHE for instant hydration in poor coverage
-      if (isFastShellRoute(url.pathname)) {
-        response
-          .clone()
-          .text()
-          .then((html) => precacheStaticAssets(html))
-          .catch(() => undefined);
-      }
     }
     return response;
   });
