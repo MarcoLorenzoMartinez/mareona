@@ -22,7 +22,10 @@ export function TriviaArchiveModal({
   onSelectDate,
   attemptVersion,
 }: TriviaArchiveModalProps) {
-  const todayDate = useMemo(() => getTriviaTodayDateStr(), []);
+  const todayDate = useMemo(() => {
+    void isOpen;
+    return getTriviaTodayDateStr();
+  }, [isOpen]);
 
   const getStatusForDate = useCallback((dateStr: string): ChallengeDayStatus => {
     try {

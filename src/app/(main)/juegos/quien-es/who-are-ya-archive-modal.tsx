@@ -21,7 +21,10 @@ export function WhoAreYaArchiveModal({
   selectedDate,
   onSelectDate,
 }: WhoAreYaArchiveModalProps) {
-  const todayDate = useMemo(() => getTodayDateStr(), []);
+  const todayDate = useMemo(() => {
+    void isOpen;
+    return getTodayDateStr();
+  }, [isOpen]);
 
   const getStatusForDate = useCallback((dateStr: string): ChallengeDayStatus => {
     try {

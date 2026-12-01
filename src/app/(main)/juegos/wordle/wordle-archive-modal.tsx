@@ -19,7 +19,10 @@ export function WordleArchiveModal({
   selectedDate,
   onSelectDate,
 }: WordleArchiveModalProps) {
-  const todayDate = useMemo(() => getTodayChallenge().id, []);
+  const todayDate = useMemo(() => {
+    void isOpen;
+    return getTodayChallenge().id;
+  }, [isOpen]);
 
   const getStatusForDate = useCallback((dateStr: string): ChallengeDayStatus => {
     try {

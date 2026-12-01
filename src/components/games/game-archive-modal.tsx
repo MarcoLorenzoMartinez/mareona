@@ -4,7 +4,11 @@
 import React, { useState, useMemo } from "react";
 import { useModalA11y } from "@/lib/ui/use-modal-a11y";
 import { GameArchiveGrid } from "./game-archive-grid";
-import { buildArchiveCalendarCells } from "./game-archive-utils";
+import {
+  buildArchiveCalendarCells,
+  parseIsoYearMonth,
+  resolveInitialArchiveMonth,
+} from "./game-archive-utils";
 import { getDictionary } from "@/i18n";
 
 export type ChallengeDayStatus = "WON" | "LOST" | "UNPLAYED";
@@ -20,7 +24,7 @@ export interface GameArchiveModalProps {
   readonly attemptVersion?: number;
 }
 
-export function GameArchiveModal({
+function GameArchiveDialog({
   isOpen,
   onClose,
   selectedDate,
@@ -31,25 +35,23 @@ export function GameArchiveModal({
   attemptVersion,
 }: GameArchiveModalProps) {
   const dict = getDictionary();
-  const [viewYear, setViewYear] = useState(() => Number(selectedDate.split("-")[0]) || 2026);
-  const [viewMonth, setViewMonth] = useState(() => {
-    const parsed = Number(selectedDate.split("-")[1]) - 1;
-    return isNaN(parsed) ? 10 : parsed;
-  });
+  const initialMonth = resolveInitialArchiveMonth({ selectedDate, todayDate, epochDate });
+  const [viewYear, setViewYear] = useState(initialMonth.viewYear);
+  const [viewMonth, setViewMonth] = useState(initialMonth.viewMonth);
 
   const { handleBackdropClick } = useModalA11y({ isOpen, onClose });
 
-  const [epochYear, epochMonth] = useMemo(
-    () => epochDate.split("-").map(Number),
-    [epochDate]
-  );
-  const [todayYear, todayMonth] = useMemo(
-    () => todayDate.split("-").map(Number),
-    [todayDate]
-  );
+  const epochParsed = useMemo(() => parseIsoYearMonth(epochDate), [epochDate]);
+  const todayParsed = useMemo(() => parseIsoYearMonth(todayDate), [todayDate]);
 
-  const canPrev = viewYear > epochYear || (viewYear === epochYear && viewMonth > epochMonth - 1);
-  const canNext = viewYear < todayYear || (viewYear === todayYear && viewMonth < todayMonth - 1);
+  const canPrev = epochParsed
+    ? viewYear > epochParsed.viewYear ||
+      (viewYear === epochParsed.viewYear && viewMonth > epochParsed.viewMonth)
+    : false;
+  const canNext = todayParsed
+    ? viewYear < todayParsed.viewYear ||
+      (viewYear === todayParsed.viewYear && viewMonth < todayParsed.viewMonth)
+    : false;
 
   const handlePrevMonth = () => {
     if (!canPrev) return;
@@ -72,7 +74,6 @@ export function GameArchiveModal({
   };
 
   const cells = useMemo(() => {
-    if (!isOpen) return [];
     void attemptVersion;
     return buildArchiveCalendarCells({
       viewYear,
@@ -81,9 +82,7 @@ export function GameArchiveModal({
       epochDate,
       getStatusForDate,
     });
-  }, [isOpen, viewYear, viewMonth, todayDate, epochDate, getStatusForDate, attemptVersion]);
-
-  if (!isOpen) return null;
+  }, [viewYear, viewMonth, todayDate, epochDate, getStatusForDate, attemptVersion]);
 
   return (
     <div
@@ -166,4 +165,13 @@ export function GameArchiveModal({
       </div>
     </div>
   );
+}
+
+/**
+ * Shared calendar archive modal for daily games. Mounts its dialog state only while open
+ * so stale SSR initial dates never lock the calendar onto an outdated month.
+ */
+export function GameArchiveModal(props: GameArchiveModalProps) {
+  if (!props.isOpen) return null;
+  return <GameArchiveDialog key={props.selectedDate} {...props} />;
 }
