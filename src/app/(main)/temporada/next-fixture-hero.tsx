@@ -21,7 +21,7 @@ interface NextFixtureHeroProps {
  * Automatically polls for score updates when status is 'live' and pauses when tab is hidden.
  */
 export function NextFixtureHero({ match: initialMatch }: NextFixtureHeroProps) {
-  const { match, isLive, isSyncStale } = useLiveFixturePoll(initialMatch);
+  const { match, isLive, isSyncStale, isAwaitingFreshData } = useLiveFixturePoll(initialMatch);
   const dict = getDictionary();
 
   const isTimeConfirmed = match?.isTimeConfirmed ?? true;
@@ -104,6 +104,7 @@ export function NextFixtureHero({ match: initialMatch }: NextFixtureHeroProps) {
                 isLive={isLive}
                 isFinished={isFinished}
                 isTimeConfirmed={isTimeConfirmed}
+                isAwaitingUpdate={isAwaitingFreshData && isTimeConfirmed}
               />
               <HeroTeamCell team={match.awayTeam} isHome={false} />
             </div>

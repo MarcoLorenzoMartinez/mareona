@@ -8,6 +8,7 @@ interface HeroScoreboardProps {
   readonly isLive: boolean;
   readonly isFinished: boolean;
   readonly isTimeConfirmed: boolean;
+  readonly isAwaitingUpdate?: boolean;
 }
 
 /**
@@ -21,9 +22,11 @@ export function HeroScoreboard({
   isLive,
   isFinished,
   isTimeConfirmed,
+  isAwaitingUpdate = false,
 }: HeroScoreboardProps) {
   const dict = getDictionary();
   const hasScore = isFinished || isLive;
+  const showUpdatingPlaceholder = !hasScore && isAwaitingUpdate;
 
   return (
     <div className="col-span-1 relative flex flex-col items-center justify-center shrink-0">
@@ -39,11 +42,17 @@ export function HeroScoreboard({
       >
         <span
           className={`text-xl md:text-2xl font-black tracking-tight font-sans tabular-nums leading-none whitespace-nowrap ${
-            isLive ? "text-[var(--primary)]" : "text-[var(--foreground)]"
+            isLive
+              ? "text-[var(--primary)]"
+              : showUpdatingPlaceholder
+              ? "text-[var(--muted-foreground)] motion-safe:animate-pulse"
+              : "text-[var(--foreground)]"
           }`}
         >
           {hasScore
             ? `${homeScore ?? 0} - ${awayScore ?? 0}`
+            : showUpdatingPlaceholder
+            ? "—"
             : !isTimeConfirmed
             ? dict.season.match.vs
             : timeLabel}
@@ -56,6 +65,14 @@ export function HeroScoreboard({
       ) : isFinished ? (
         <span className="text-[10px] sm:text-[11px] font-semibold tracking-wider text-[var(--muted-foreground)] uppercase whitespace-nowrap mt-1 md:mt-0 md:absolute md:-bottom-5 md:left-1/2 md:-translate-x-1/2">
           Final
+        </span>
+      ) : showUpdatingPlaceholder ? (
+        <span
+          role="status"
+          aria-live="polite"
+          className="text-[10px] sm:text-[11px] font-semibold tracking-wider text-[var(--muted-foreground)] uppercase whitespace-nowrap mt-1 md:mt-0 md:absolute md:-bottom-5 md:left-1/2 md:-translate-x-1/2 motion-safe:animate-pulse"
+        >
+          {dict.season.match.updating}
         </span>
       ) : null}
     </div>

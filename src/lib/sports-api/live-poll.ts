@@ -139,3 +139,23 @@ export function shouldRefreshStaleSpotlight(
   }
   return false;
 }
+
+/**
+ * Checks whether a scheduled match's kickoff timestamp has already passed,
+ * meaning its pre-match kickoff hour is stale until the server confirms the live/final state.
+ *
+ * @param status Current match status ('scheduled' | 'live' | 'finished' | 'cancelled' | 'postponed').
+ * @param kickoffAt Optional ISO kickoff timestamp.
+ * @param now Current timestamp in ms (defaults to Date.now()).
+ * @returns True only when status is 'scheduled' and `now >= kickoffMs`.
+ */
+export function isKickoffTimePassed(
+  status: string | undefined | null,
+  kickoffAt?: string | null,
+  now: number = Date.now()
+): boolean {
+  if (status !== "scheduled" || !kickoffAt) return false;
+  const kickoffMs = new Date(kickoffAt).getTime();
+  if (Number.isNaN(kickoffMs)) return false;
+  return now >= kickoffMs;
+}

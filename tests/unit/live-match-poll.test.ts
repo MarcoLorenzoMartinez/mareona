@@ -11,6 +11,7 @@ import {
   shouldPollMatch,
   shouldPollMatchesList,
   shouldRefreshStaleSpotlight,
+  isKickoffTimePassed,
   resolveFixturesListTtlMs,
   hasStaleScheduledMatch,
   resolveSeasonMatchesTtlMs,
@@ -204,6 +205,50 @@ describe("Live Match Polling & Dynamic TTL", () => {
       assert.equal(shouldRefreshStaleSpotlight("live", true, "2026-11-22T17:30:00+01:00", wednesday), false);
       assert.equal(shouldRefreshStaleSpotlight("finished", true, "invalid-date", wednesday), false);
       assert.equal(shouldRefreshStaleSpotlight("finished", true, null, wednesday), false);
+    });
+  });
+
+  describe("isKickoffTimePassed", () => {
+    const kickoff = "2026-11-29T18:30:00+01:00";
+    const afterKickoff = new Date("2026-11-29T21:00:00+01:00").getTime();
+    const beforeKickoff = new Date("2026-11-29T12:00:00+01:00").getTime();
+
+    it("flags a scheduled match whose kickoff time already passed, so the hour is no longer valid", () => {
+      assert.equal(isKickoffTimePassed("scheduled", kickoff, afterKickoff), true);
+    });
+
+    it("keeps showing the kickoff hour while the match is still in the future", () => {
+      assert.equal(isKickoffTimePassed("scheduled", kickoff, beforeKickoff), false);
+    });
+
+    it("never flags live, finished or postponed matches", () => {
+      for (const status of ["live", "finished", "cancelled", "postponed"]) {
+        assert.equal(isKickoffTimePassed(status, kickoff, afterKickoff), false, status);
+      }
+    });
+
+    it("ignores missing or invalid kickoff data", () => {
+      assert.equal(isKickoffTimePassed("scheduled", null, afterKickoff), false);
+      assert.equal(isKickoffTimePassed("scheduled", "invalid-date", afterKickoff), false);
+      assert.equal(isKickoffTimePassed(undefined, kickoff, afterKickoff), false);
+    });
+  });
+
+  describe("hero awaiting-update wiring", () => {
+    const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+
+    it("exposes the awaiting state from the fixture poll hook", () => {
+      const hook = read("src/app/(main)/temporada/use-live-fixture-poll.ts");
+      assert.match(hook, /isAwaitingFreshData/);
+      assert.match(hook, /isKickoffTimePassed/);
+      assert.match(hook, /return \{ match, isLive, isSyncStale, isAwaitingFreshData \}/);
+    });
+
+    it("passes it down to the scoreboard, which replaces the stale hour with a placeholder", () => {
+      assert.match(read("src/app/(main)/temporada/next-fixture-hero.tsx"), /isAwaitingUpdate=\{/);
+      const board = read("src/app/(main)/temporada/hero-scoreboard.tsx");
+      assert.match(board, /isAwaitingUpdate/);
+      assert.match(board, /dict\.season\.match\.updating/);
     });
   });
 });

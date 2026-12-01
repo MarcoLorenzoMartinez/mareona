@@ -55,6 +55,7 @@ export const es = {
       tbd: "Horario por confirmar",
       dateTimeTbd: "Fecha y hora por confirmar",
       weekendOf: "Fin de semana del",
+      updating: "Actualizando",
       noMatchInfo: "No se dispone de información del próximo partido en este momento.",
     },
     matchDetail: {
