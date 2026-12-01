@@ -1018,9 +1018,10 @@ La telemetría propia (`src/lib/telemetry/`) sustituye a rastreadores comerciale
 
 ### 3.3.9 PWA y Modo Offline
 
-Al ser incompatibles los plugins de PWA basados en Webpack con Turbopack en Next.js 16, `public/sw.js` implementa un Service Worker propio (`VERSION = "v6"`) con tres cachés versionadas (`mareona-shell-v6`, `mareona-static-v6` y `mareona-images-v6`) y limpieza FIFO al superar límites de entradas.
+Al ser incompatibles los plugins de PWA basados en Webpack con Turbopack en Next.js 16, `public/sw.js` implementa un Service Worker propio (`VERSION = "v9"`) con tres cachés versionadas (`mareona-shell-v9`, `mareona-static-v9` y `mareona-images-v9`) y limpieza FIFO al superar límites de entradas.
 
-- En la instalación se precachean `/offline`, `/juegos` e `/historico` extrayendo sus recursos JS y CSS mediante expresión regular, y en navegación se habilita copia offline bajo demanda para los juegos (`/juegos/wordle`, `/juegos/pregunta-del-dia`, `/juegos/mas-o-menos`) y todo `/historico/*` con estrategia *network-first* y límite de espera de 3 segundos (`NAVIGATION_TIMEOUT_MS`), además de cachear las peticiones al diccionario de Wordle (`/api/wordle/dict?len=...`).
+- En la instalación se precachean `/offline`, `/`, `/juegos` e `/historico` extrayendo sus recursos JS y CSS mediante expresión regular, y en navegación se habilita copia offline bajo demanda para los juegos (`/juegos/wordle`, `/juegos/pregunta-del-dia`, `/juegos/mas-o-menos`) y todo `/historico/*` con estrategia *network-first* y límite de espera de 6 segundos (`NAVIGATION_TIMEOUT_MS`), además de cachear las peticiones al diccionario de Wordle (`/api/wordle/dict?len=...`).
+- La portada (`/`) utiliza estrategia *network-only* mientras exista conectividad para garantizar que los marcadores y estados de partido se sirvan actualizados, recurriendo a la copia almacenada únicamente sin conexión, ante errores 5xx o tras un tiempo máximo de espera de 15 segundos (`HOME_NETWORK_TIMEOUT_MS`).
 - Las rutas dinámicas o privadas (`/temporada`, `/social`, `/perfil`, el resto de `/api/*`) van siempre a red para no mezclar sesiones ni mostrar marcadores obsoletos, mostrando `/offline` si no hay conexión.
 - Los paquetes inmutables de `/_next/static/*` usan *cache-first* y las imágenes usan *stale-while-revalidate*.
 
@@ -1035,7 +1036,7 @@ sequenceDiagram
     participant SA as Server Action
 
     U->>SW: Navega a /juegos/wordle
-    SW-->>U: Sirve HTML y JS desde caché (tras fallo o timeout de 3 s)
+    SW-->>U: Sirve HTML y JS desde caché (tras fallo o timeout de 6 s)
     U->>LS: Completa el reto y enqueueGameResult() guarda intento único
     Note over U,LS: Al recuperar cobertura se dispara el evento online
     LS->>SA: OfflineSyncListener envía los eventos pendientes
@@ -1655,7 +1656,7 @@ El desarrollo de Mareona cumple los objetivos planteados en el [apartado 1.2](#1
 Desde el punto de vista técnico, las decisiones de arquitectura responden a la restricción de operar dentro de los planes gratuitos de Vercel y Supabase sin degradar la experiencia en móvil:
 
 - La combinación de fuentes deportivas detrás de adaptadores de servidor con caché en dos niveles (memoria con deduplicación `inFlightRequests` y `external_api_cache` en PostgreSQL) y la compilación del archivo histórico en ficheros JSON permiten servir vistas densas sin agotar cuotas ni exponer claves externas.
-- El Service Worker propio (`public/sw.js`), con límite de espera de 3 segundos en navegación y cola de sincronización en `localStorage`, mantiene disponibles el archivo histórico y los juegos diarios cuando falla la cobertura en el estadio.
+- El Service Worker propio (`public/sw.js`), con límite de espera de 6 segundos en navegación offline (15 segundos como respaldo de emergencia en portada) y cola de sincronización en `localStorage`, mantiene disponibles el archivo histórico y los juegos diarios cuando falla la cobertura en el estadio.
 - La seguridad y el cumplimiento legal recaen en la propia base de datos mediante *Row Level Security* y permisos por columna en todas las tablas, validaciones con Zod en cada Server Action, moderación automática con Groq acompañada de revisión manual, borrado completo de cuenta (`delete_current_user`) y borrado lógico con custodia en mensajería directa.
 - El diseño visual en rojo y blanco cumple WCAG 2.2 AA [1] de forma verificable (contraste comprobado sobre los tokens CSS, tablas `sr-only` para gráficos SVG y gestión de foco en modales), respaldado por una batería de 641 tests (146 suites) en Node.js y 5 suites extremo a extremo en Playwright [14].
 

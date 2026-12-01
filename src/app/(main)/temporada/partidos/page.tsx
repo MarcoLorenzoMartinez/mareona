@@ -1,7 +1,8 @@
-import { cacheLife } from "next/cache";
+import { io } from "next/cache";
 import type { Metadata } from "next";
 import { fetchSportingSeasonMatches } from "@/lib/sports-api/client";
 import { getSeasonLabel } from "@/lib/sports-api/types";
+import { createPublicClient } from "@/lib/supabase/public";
 import { getDictionary } from "@/i18n";
 import { MatchesList } from "./matches-list";
 
@@ -13,11 +14,15 @@ export function generateMetadata(): Metadata {
   };
 }
 
+/**
+ * Season matches calendar. Kept outside `use cache` via `io()` so live and
+ * recently finished results render directly from the shared L2 sports cache.
+ */
 export default async function PartidosPage() {
-  "use cache";
-  cacheLife("minutes");
+  await io();
   const dict = getDictionary();
-  const matches = await fetchSportingSeasonMatches();
+  const supabase = createPublicClient();
+  const matches = await fetchSportingSeasonMatches(supabase);
   const seasonLabel = getSeasonLabel();
 
   return (

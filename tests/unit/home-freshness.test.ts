@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 
 const homeSource = readFileSync(new URL("../../src/app/(main)/page.tsx", import.meta.url), "utf8");
 const loadingSource = readFileSync(new URL("../../src/app/(main)/loading.tsx", import.meta.url), "utf8");
+const partidosSource = readFileSync(new URL("../../src/app/(main)/temporada/partidos/page.tsx", import.meta.url), "utf8");
+const partidosLoadingSource = readFileSync(new URL("../../src/app/(main)/temporada/partidos/loading.tsx", import.meta.url), "utf8");
 
 describe("Home page freshness", () => {
   it("is not frozen by the Next.js cache, so the hero never shows a stale match", () => {
@@ -29,5 +31,25 @@ describe("Home page freshness", () => {
 
   it("ships a skeleton fallback while the dynamic home resolves", () => {
     assert.match(loadingSource, /aria-busy="true"/);
+  });
+});
+
+describe("Season matches page freshness", () => {
+  it("is not frozen by the Next.js cache, so match statuses reflect live/finished results", () => {
+    assert.doesNotMatch(partidosSource, /["']use cache["']/);
+    assert.doesNotMatch(partidosSource, /cacheLife\(/);
+  });
+
+  it("excludes match list fetching from the static shell via io() and uses the shared L2 cache", () => {
+    assert.match(partidosSource, /import \{ io \} from "next\/cache"/);
+    const ioIndex = partidosSource.indexOf("await io()");
+    const fetchIndex = partidosSource.indexOf("fetchSportingSeasonMatches(supabase)");
+    assert.ok(ioIndex > -1, "PartidosPage must await io()");
+    assert.ok(fetchIndex > ioIndex, "fetchSportingSeasonMatches(supabase) must run after await io()");
+    assert.match(partidosSource, /createPublicClient\(\)/);
+  });
+
+  it("ships a skeleton fallback while the dynamic matches list resolves", () => {
+    assert.match(partidosLoadingSource, /aria-busy="true"/);
   });
 });
