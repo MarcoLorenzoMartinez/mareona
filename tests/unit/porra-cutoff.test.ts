@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { isPorraSubmissionOpen, PORRA_CUTOFF_MS } from '../../src/lib/porra/engine.ts';
 
 describe('Porra Engine Submission Cutoff Rules', () => {
@@ -29,5 +31,12 @@ describe('Porra Engine Submission Cutoff Rules', () => {
   it('blocks submission if status is finished', () => {
     const futureKickoff = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     assert.equal(isPorraSubmissionOpen(futureKickoff, 'finished'), false);
+  });
+
+  it('keeps SSR and client hydration consistent in PorraMatchCard via useSyncExternalStore', () => {
+    const cardPath = path.join(process.cwd(), 'src/app/(main)/juegos/porra/porra-match-card.tsx');
+    const source = fs.readFileSync(cardPath, 'utf8');
+    assert.match(source, /useSyncExternalStore/);
+    assert.doesNotMatch(source, /typeof window === ['"]undefined['"]/);
   });
 });

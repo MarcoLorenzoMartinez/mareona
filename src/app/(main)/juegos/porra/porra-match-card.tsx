@@ -1,12 +1,23 @@
 // Client: Tarjeta interactiva del partido y formulario de pronóstico definitivo
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { PorraScoreCounter } from './porra-score-counter';
 import { PorraScorersPicker } from './porra-scorers-picker';
 import { isPorraSubmissionOpen } from '@/lib/porra/engine';
 import type { PorraMatch, PorraPrediction } from '@/lib/porra/types';
 import { getDictionary } from '@/i18n';
+
+const PORRA_CLOCK_INTERVAL_MS = 15_000;
+
+function subscribePorraClock(onChange: () => void): () => void {
+  const intervalId = setInterval(onChange, PORRA_CLOCK_INTERVAL_MS);
+  window.addEventListener('visibilitychange', onChange);
+  return () => {
+    clearInterval(intervalId);
+    window.removeEventListener('visibilitychange', onChange);
+  };
+}
 
 interface PorraMatchCardProps {
   readonly match: PorraMatch;
@@ -31,13 +42,16 @@ export function PorraMatchCard({
   const [homeScore, setHomeScore] = useState<number>(() => existingPrediction?.homeScore ?? 0);
   const [awayScore, setAwayScore] = useState<number>(() => existingPrediction?.awayScore ?? 0);
   const [scorers, setScorers] = useState<string[]>(() => existingPrediction?.sportingScorers ?? []);
-  const [isOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return isPorraSubmissionOpen(
-      match.kickoffAt,
-      match.isFinished ? 'finished' : undefined
-    );
-  });
+  // Use server snapshot `false` so SSR and initial hydration match before checking Date.now()
+  const isOpen = useSyncExternalStore(
+    subscribePorraClock,
+    () =>
+      isPorraSubmissionOpen(
+        match.kickoffAt,
+        match.isFinished ? 'finished' : undefined
+      ),
+    () => false
+  );
 
   const isSubmitted = existingPrediction !== null;
   const isLocked = !isOpen || isSubmitted || isSubmitting;

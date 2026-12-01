@@ -78,16 +78,8 @@ async function AdminProtectedShell({ children }: { readonly children: ReactNode 
  */
 export default function AdminLayout({ children }: AdminLayoutProps) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-white">
-          <header className="h-16 w-full border-b border-[var(--primary-strong)] bg-[var(--primary)]" />
-          <div className="mx-auto max-w-6xl p-6">
-            <div className="h-8 w-48 animate-pulse rounded bg-neutral-100" />
-          </div>
-        </div>
-      }
-    >
+    // Neutral fallback avoids leaking admin chrome before `assertAdmin()` finishes
+    <Suspense fallback={<div className="min-h-screen bg-white" aria-busy="true" />}>
       <AdminProtectedShell>{children}</AdminProtectedShell>
     </Suspense>
   );
