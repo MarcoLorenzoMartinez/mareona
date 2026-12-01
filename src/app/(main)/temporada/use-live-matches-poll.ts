@@ -28,7 +28,9 @@ export function useLiveMatchesPoll(initialMatches: readonly DomainMatchSummary[]
     }
     isFetchingRef.current = true;
     try {
-      const updated = await runWithNetworkTimeout(() => getLiveSeasonMatchesUpdate());
+      const updated = await runWithNetworkTimeout(() => getLiveSeasonMatchesUpdate(), {
+        reportSlowSuccess: false,
+      });
       if (updated && updated.length > 0) {
         setMatches(updated);
       }

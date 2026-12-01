@@ -5,8 +5,10 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useOnlineStatus } from "./use-online-status";
 import {
   DEGRADED_COOLDOWN_MS,
+  RECOVERY_PROBE_DELAY_MS,
   isNetworkDegraded,
   isSlowNetworkConnectionInfo,
+  probeConnectivity,
   subscribeNetworkQuality,
   type NetworkConnectionLike,
 } from "./network-quality";
@@ -58,6 +60,17 @@ export function useNetworkQuality(): {
     () => false
   );
 
+  const isDegraded = isOnline && isSlowOrFailing;
+
+  // Without other traffic the store would only recover after the full cooldown.
+  useEffect(() => {
+    if (!isDegraded) return;
+    const timerId = setTimeout(() => {
+      probeConnectivity().catch(() => undefined);
+    }, RECOVERY_PROBE_DELAY_MS);
+    return () => clearTimeout(timerId);
+  }, [isDegraded]);
+
   // Clear stale degraded state check on mount/visibility return
   useEffect(() => {
     const onVisible = () => {
@@ -69,8 +82,5 @@ export function useNetworkQuality(): {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
-  return {
-    isOnline,
-    isDegraded: isOnline && isSlowOrFailing,
-  };
+  return { isOnline, isDegraded };
 }

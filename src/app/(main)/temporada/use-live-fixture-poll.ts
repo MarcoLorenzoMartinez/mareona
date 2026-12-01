@@ -33,7 +33,9 @@ export function useLiveFixturePoll(initialMatch: DomainMatchSummary | null) {
     }
     isFetchingRef.current = true;
     try {
-      const update = await runWithNetworkTimeout(() => getLiveNextFixtureUpdate());
+      const update = await runWithNetworkTimeout(() => getLiveNextFixtureUpdate(), {
+        reportSlowSuccess: false,
+      });
       setIsSyncStale(false);
       if (update) {
         setMatch(update);

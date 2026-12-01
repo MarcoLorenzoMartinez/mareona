@@ -19,8 +19,10 @@ import {
   DEGRADED_COOLDOWN_MS,
   HEALTHY_REQUEST_THRESHOLD_MS,
   SLOW_REQUEST_THRESHOLD_MS,
+  SLOW_STREAK_WINDOW_MS,
   isNetworkDegraded,
   isSlowNetworkConnectionInfo,
+  probeConnectivity,
   reportRequestOutcome,
   resetNetworkQualityForTests,
   runWithNetworkTimeout,
@@ -190,21 +192,53 @@ describe("getOfflineBlockCopy", () => {
 });
 
 describe("Network quality monitor (lie-fi detection)", () => {
-  it("flags 2g, slow-2g, or high RTT connection info as slow", () => {
+  it("flags 2g, slow-2g, or sustained very high RTT connection info as slow", () => {
     assert.equal(isSlowNetworkConnectionInfo(null), false);
     assert.equal(isSlowNetworkConnectionInfo({ effectiveType: "4g", rtt: 120 }), false);
     assert.equal(isSlowNetworkConnectionInfo({ effectiveType: "2g", rtt: 400 }), true);
     assert.equal(isSlowNetworkConnectionInfo({ effectiveType: "slow-2g" }), true);
-    assert.equal(isSlowNetworkConnectionInfo({ effectiveType: "4g", rtt: 1800 }), true);
+    // Transient RTT spikes (VPN, radio wake-up) must not trigger the banner on their own
+    assert.equal(isSlowNetworkConnectionInfo({ effectiveType: "4g", rtt: 1800 }), false);
+    assert.equal(isSlowNetworkConnectionInfo({ effectiveType: "4g", rtt: 2600 }), true);
   });
 
-  it("activates degraded mode on slow or failed requests and clears on fast recovery", () => {
+  it("ignores a single slow successful request but degrades on a slow streak", () => {
+    resetNetworkQualityForTests();
+    const base = 1_700_000_000_000;
+
+    reportRequestOutcome(SLOW_REQUEST_THRESHOLD_MS + 500, true, base);
+    assert.equal(isNetworkDegraded(base + 1000), false);
+
+    reportRequestOutcome(SLOW_REQUEST_THRESHOLD_MS + 500, true, base + 5000);
+    assert.equal(isNetworkDegraded(base + 6000), true);
+  });
+
+  it("does not chain slow samples that are further apart than the streak window", () => {
+    resetNetworkQualityForTests();
+    const base = 1_700_000_000_000;
+
+    reportRequestOutcome(SLOW_REQUEST_THRESHOLD_MS + 500, true, base);
+    reportRequestOutcome(SLOW_REQUEST_THRESHOLD_MS + 500, true, base + SLOW_STREAK_WINDOW_MS + 1);
+    assert.equal(isNetworkDegraded(base + SLOW_STREAK_WINDOW_MS + 2), false);
+  });
+
+  it("resets the slow streak after a fast request", () => {
+    resetNetworkQualityForTests();
+    const base = 1_700_000_000_000;
+
+    reportRequestOutcome(SLOW_REQUEST_THRESHOLD_MS + 500, true, base);
+    reportRequestOutcome(HEALTHY_REQUEST_THRESHOLD_MS - 200, true, base + 1000);
+    reportRequestOutcome(SLOW_REQUEST_THRESHOLD_MS + 500, true, base + 2000);
+    assert.equal(isNetworkDegraded(base + 3000), false);
+  });
+
+  it("activates degraded mode on failed requests and clears on fast recovery", () => {
     resetNetworkQualityForTests();
     const base = 1_700_000_000_000;
 
     assert.equal(isNetworkDegraded(base), false);
 
-    reportRequestOutcome(SLOW_REQUEST_THRESHOLD_MS + 500, true, base);
+    reportRequestOutcome(500, false, base);
     assert.equal(isNetworkDegraded(base + 1000), true);
 
     // Fast successful request clears degraded state immediately
@@ -227,6 +261,47 @@ describe("Network quality monitor (lie-fi detection)", () => {
         ),
       /timed out/
     );
+    assert.equal(isNetworkDegraded(), true);
+    resetNetworkQualityForTests();
+  });
+
+  it("does not blame the user's network for slow but successful third-party-backed tasks", async () => {
+    resetNetworkQualityForTests();
+    for (let i = 0; i < 3; i += 1) {
+      await runWithNetworkTimeout(
+        () => new Promise((resolve) => setTimeout(() => resolve("ok"), 30)),
+        { timeoutMs: 1000, reportSlowSuccess: false }
+      );
+    }
+    assert.equal(isNetworkDegraded(), false);
+  });
+
+  it("still degrades when a task that opted out of slow reporting fails", async () => {
+    resetNetworkQualityForTests();
+    await assert.rejects(
+      () =>
+        runWithNetworkTimeout(() => Promise.reject(new Error("offline")), {
+          reportSlowSuccess: false,
+        }),
+      /offline/
+    );
+    assert.equal(isNetworkDegraded(), true);
+    resetNetworkQualityForTests();
+  });
+
+  it("clears degraded state when the recovery probe succeeds quickly", async () => {
+    resetNetworkQualityForTests();
+    reportRequestOutcome(100, false);
+    assert.equal(isNetworkDegraded(), true);
+
+    await probeConnectivity(async () => ({ ok: true }));
+    assert.equal(isNetworkDegraded(), false);
+    resetNetworkQualityForTests();
+  });
+
+  it("keeps degraded state when the recovery probe fails", async () => {
+    resetNetworkQualityForTests();
+    await assert.rejects(() => probeConnectivity(async () => ({ ok: false })));
     assert.equal(isNetworkDegraded(), true);
     resetNetworkQualityForTests();
   });

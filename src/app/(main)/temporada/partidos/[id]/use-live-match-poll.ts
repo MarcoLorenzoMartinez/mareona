@@ -28,7 +28,9 @@ export function useLiveMatchPoll(initialMatch: DomainMatchDetail) {
     }
     isFetchingRef.current = true;
     try {
-      const update = await runWithNetworkTimeout(() => getLiveMatchUpdate(matchId));
+      const update = await runWithNetworkTimeout(() => getLiveMatchUpdate(matchId), {
+        reportSlowSuccess: false,
+      });
       setIsSyncStale(false);
       if (update) {
         setMatch(update);
