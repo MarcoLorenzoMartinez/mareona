@@ -148,7 +148,7 @@ function mapMemberToMatchStats(
     statMap.set(s.type, s.value);
   }
 
-  const minutesPlayed = parseMinutesValue(statMap.get(30), member.status);
+  const minutesPlayed = parseMinutesValue(statMap.get(30), member.status ?? undefined);
   if (member.status !== 1 && minutesPlayed === 0) {
     return null;
   }
@@ -180,7 +180,7 @@ function mapMemberToMatchStats(
   const norm = normalizeAthleteName({
     id: String(meta?.athleteId ?? member.id),
     displayName: rawName,
-    shortName: meta?.shortName,
+    shortName: meta?.shortName ?? undefined,
   });
 
   const duelsWon = groundDuels.won + aerialDuels.won;
@@ -249,7 +249,9 @@ export function parse365ScoresPlayerStatsRecord(
   const result: Record<string, DomainPlayerMatchStats> = {};
   const membersMap = new Map<number, Scores365MemberMeta>();
   for (const m of game.members ?? []) {
-    membersMap.set(m.id, m);
+    if (typeof m.id === "number") {
+      membersMap.set(m.id, m);
+    }
   }
 
   for (const competitor of [game.homeCompetitor, game.awayCompetitor]) {
@@ -298,7 +300,9 @@ export function extractPlayerMatchLogFrom365ScoresGame(
 
   const membersMap = new Map<number, Scores365MemberMeta>();
   for (const m of game.members ?? []) {
-    membersMap.set(m.id, m);
+    if (typeof m.id === "number") {
+      membersMap.set(m.id, m);
+    }
   }
 
   const homeScore = Math.max(0, Math.round(game.homeCompetitor.score ?? 0));
@@ -348,7 +352,7 @@ export function extractPlayerMatchLogFrom365ScoresGame(
       statMap.set(s.type, s.value);
     }
 
-    minutesPlayed = parseMinutesValue(statMap.get(30), matchedMember.status);
+    minutesPlayed = parseMinutesValue(statMap.get(30), matchedMember.status ?? undefined);
     onBench = matchedMember.status === 2;
     playedInMatch = matchedMember.status === 1 || minutesPlayed > 0;
 

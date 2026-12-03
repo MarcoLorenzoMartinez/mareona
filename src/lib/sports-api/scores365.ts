@@ -19,76 +19,79 @@ const FINISHED_GAME_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const SEASON_GAMES_CACHE_TTL_MS = 15 * 60 * 1000;
 
 const scores365YardFormationSchema = z.object({
-  line: z.number().optional(),
-  fieldPosition: z.number().optional(),
-  fieldLine: z.number(),
-  fieldSide: z.number(),
+  line: z.number().nullable().optional(),
+  fieldPosition: z.number().nullable().optional(),
+  fieldLine: z.number().nullable().optional(),
+  fieldSide: z.number().nullable().optional(),
 });
 
 const scores365PlayerStatSchema = z.object({
   type: z.number(),
   value: z.union([z.string(), z.number()]).transform(String),
-  name: z.string().optional(),
+  name: z.string().nullable().optional(),
 });
 
 const scores365LineupMemberSchema = z.object({
   id: z.number(),
-  status: z.number().optional(),
+  status: z.number().nullable().optional(),
   ranking: z.number().nullable().optional(),
   position: z
     .object({
-      id: z.number().optional(),
-      name: z.string().optional(),
-      shortName: z.string().optional(),
+      id: z.number().nullable().optional(),
+      name: z.string().nullable().optional(),
+      shortName: z.string().nullable().optional(),
     })
+    .nullable()
     .optional(),
-  yardFormation: scores365YardFormationSchema.optional(),
-  stats: z.array(scores365PlayerStatSchema).optional(),
+  yardFormation: scores365YardFormationSchema.nullable().optional(),
+  stats: z.array(scores365PlayerStatSchema).nullable().optional(),
 });
 
 const scores365CompetitorSchema = z.object({
   id: z.number(),
-  name: z.string().optional(),
+  name: z.string().nullable().optional(),
   score: z.number().nullable().optional(),
-  imageVersion: z.number().optional(),
+  imageVersion: z.number().nullable().optional(),
   lineups: z
     .object({
-      formation: z.string().optional(),
-      members: z.array(scores365LineupMemberSchema).optional(),
+      formation: z.string().nullable().optional(),
+      members: z.array(scores365LineupMemberSchema).nullable().optional(),
     })
+    .nullable()
     .optional(),
 });
 
 const scores365MemberMetaSchema = z.object({
-  id: z.number(),
-  athleteId: z.number().optional(),
-  name: z.string().optional(),
-  shortName: z.string().optional(),
-  jerseyNumber: z.union([z.number(), z.string()]).optional(),
+  id: z.number().nullable().optional(),
+  athleteId: z.number().nullable().optional(),
+  name: z.string().nullable().optional(),
+  shortName: z.string().nullable().optional(),
+  jerseyNumber: z.union([z.number(), z.string()]).nullable().optional(),
 });
 
 const scores365EventSchema = z.object({
-  playerId: z.number().optional(),
-  extraPlayers: z.array(z.number()).optional(),
-  gameTime: z.number().optional(),
+  playerId: z.number().nullable().optional(),
+  extraPlayers: z.array(z.number()).nullable().optional(),
+  gameTime: z.number().nullable().optional(),
   eventType: z
     .object({
-      id: z.number().optional(),
-      name: z.string().optional(),
+      id: z.number().nullable().optional(),
+      name: z.string().nullable().optional(),
     })
+    .nullable()
     .optional(),
 });
 
 const scores365GameDetailSchema = z.object({
   game: z.object({
     id: z.number(),
-    startTime: z.string().optional(),
-    competitionDisplayName: z.string().optional(),
-    statusGroup: z.number().optional(),
+    startTime: z.string().nullable().optional(),
+    competitionDisplayName: z.string().nullable().optional(),
+    statusGroup: z.number().nullable().optional(),
     homeCompetitor: scores365CompetitorSchema,
     awayCompetitor: scores365CompetitorSchema,
-    members: z.array(scores365MemberMetaSchema).optional(),
-    events: z.array(scores365EventSchema).optional(),
+    members: z.array(scores365MemberMetaSchema).nullable().optional(),
+    events: z.array(scores365EventSchema).nullable().optional(),
   }),
 });
 
@@ -200,8 +203,14 @@ function mapCompetitorToTacticalLineup(
   const rawMembers = competitor.lineups?.members ?? [];
   const startersWithYard = rawMembers.filter(
     (m): m is Scores365LineupMember & {
-      readonly yardFormation: z.infer<typeof scores365YardFormationSchema>;
-    } => m.status === 1 && Boolean(m.yardFormation)
+      readonly yardFormation: {
+        readonly fieldLine: number;
+        readonly fieldSide: number;
+      };
+    } =>
+      m.status === 1 &&
+      typeof m.yardFormation?.fieldLine === "number" &&
+      typeof m.yardFormation?.fieldSide === "number"
   );
 
   if (startersWithYard.length < 7) return null;
@@ -219,7 +228,7 @@ function mapCompetitorToTacticalLineup(
     const norm = normalizeAthleteName({
       id: String(meta?.athleteId ?? member.id),
       displayName: rawName,
-      shortName: meta?.shortName,
+      shortName: meta?.shortName ?? undefined,
     });
     const shirt =
       meta?.jerseyNumber !== undefined && meta.jerseyNumber !== null
@@ -272,7 +281,9 @@ export function parse365ScoresTacticalLineups(
 ): { readonly home: DomainTacticalLineup; readonly away: DomainTacticalLineup } | null {
   const membersMap = new Map<number, Scores365MemberMeta>();
   for (const m of game.members ?? []) {
-    membersMap.set(m.id, m);
+    if (typeof m.id === "number") {
+      membersMap.set(m.id, m);
+    }
   }
 
   const isHomeSporting =
