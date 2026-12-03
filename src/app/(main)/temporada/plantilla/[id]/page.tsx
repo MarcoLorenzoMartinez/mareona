@@ -69,7 +69,7 @@ async function PlayerDetailContent({ params }: PageProps) {
 
   const playedMatches = (profile?.recentMatches ?? []).filter((m) => m.playedInMatch);
   const matchesPlayed =
-    profile?.summary?.matchesPlayed && profile.summary.matchesPlayed > 0
+    profile?.summary !== undefined
       ? profile.summary.matchesPlayed
       : playedMatches.length > 0
       ? playedMatches.length

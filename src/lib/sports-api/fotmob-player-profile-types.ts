@@ -46,6 +46,7 @@ export interface PlayerProfileStatGroup {
 export interface PlayerSeasonMatchLog {
   readonly matchId: number;
   readonly date: string;
+  readonly competition?: string;
   readonly opponentName: string;
   readonly opponentTeamId: number;
   readonly opponentCrestUrl?: string | null;

@@ -1,12 +1,7 @@
 import type { DomainPlayerProfile } from "./fotmob-player-profile-types.ts";
 import type { DomainPlayerMatchStats } from "./types.ts";
 import {
-  buildPlayerProfileFromOpenStats,
-  fetchOpenSportingPlayerStatsMap,
-  findOpenPlayerIdByName,
-} from "./fotmob-open-player-stats.ts";
-import {
-  build365ScoresPlayerSeasonMatchLogs,
+  build365ScoresPlayerSeasonProfile,
   fetch365ScoresPlayerSingleMatchStats,
 } from "./scores365-player-stats.ts";
 
@@ -16,12 +11,12 @@ export {
 } from "./fotmob-player-resolver.ts";
 
 /**
- * Fetches seasonal statistics from FotMob's open `data.fotmob.com` leaderboards
- * and enriches the player profile with match-by-match logs and ratings from 365Scores.
+ * Fetches a uniform player profile aggregated strictly from 365Scores LaLiga Hypermotion
+ * match data, alongside the full official season match log (Liga + Copa del Rey).
  *
- * @param playerId FotMob player ID (or 0 when unresolved).
- * @param options Optional ESPN display name, full name, and shirt number for matching.
- * @returns DomainPlayerProfile or null when no seasonal or match data exists.
+ * @param playerId FotMob player ID (or 0 when unresolved), preserved for profile metadata.
+ * @param options ESPN display name, full name, and shirt number used to match the 365Scores squad member.
+ * @returns DomainPlayerProfile or null when no player name is provided or loading fails.
  */
 export async function fetchFotMobPlayerProfile(
   playerId: number,
@@ -33,80 +28,16 @@ export async function fetchFotMobPlayerProfile(
 ): Promise<DomainPlayerProfile | null> {
   try {
     const playerName = options?.playerName ?? "";
-    const shirtNumber = options?.shirtNumber ?? null;
-
-    const [playersMap, recentMatches] = await Promise.all([
-      fetchOpenSportingPlayerStatsMap(),
-      playerName
-        ? build365ScoresPlayerSeasonMatchLogs(playerName, shirtNumber, options?.fullName)
-        : Promise.resolve([]),
-    ]);
-
-    let record = playerId > 0 ? playersMap.get(playerId) : undefined;
-
-    if (!record && playerName) {
-      const matchedId = findOpenPlayerIdByName(playersMap, playerName, options?.fullName);
-      if (matchedId !== null) {
-        record = playersMap.get(matchedId);
-      }
-    }
-
-    const baseProfile = buildPlayerProfileFromOpenStats(
-      playerId,
-      record,
-      playerName,
-      shirtNumber
-    );
-
-    if (baseProfile) {
-      return {
-        ...baseProfile,
-        recentMatches,
-      };
-    }
-
-    const playedMatches = recentMatches.filter((m) => m.playedInMatch);
-    if (playedMatches.length === 0) {
+    if (!playerName) {
       return null;
     }
 
-    const ratedMatches = playedMatches.filter((m) => m.rating !== null);
-    const averageRating =
-      ratedMatches.length > 0
-        ? Math.round(
-            (ratedMatches.reduce((acc, m) => acc + (m.rating ?? 0), 0) / ratedMatches.length) *
-              100
-          ) / 100
-        : null;
-
-    return {
-      fotmobId: playerId,
-      name: playerName,
-      shirtNumber,
-      biometrics: {
-        height: null,
-        age: null,
-        birthDate: null,
-        preferredFoot: null,
-        country: null,
-        countryCode: null,
-        marketValue: null,
-        contractEnd: null,
-      },
-      positions: {
-        primaryPosition: "",
-        primaryPositionShort: "",
-        allPositions: [],
-      },
-      heatmap: [],
-      statsGroups: [],
-      recentMatches,
-      summary: {
-        matchesPlayed: playedMatches.length,
-        minutesPlayed: playedMatches.reduce((acc, m) => acc + m.minutesPlayed, 0),
-        averageRating,
-      },
-    };
+    return await build365ScoresPlayerSeasonProfile(
+      playerName,
+      options?.shirtNumber ?? null,
+      options?.fullName,
+      playerId
+    );
   } catch {
     return null;
   }

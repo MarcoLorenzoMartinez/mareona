@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  aggregate365ScoresLigaSeasonProfile,
   extractPlayerMatchLogFrom365ScoresGame,
   parse365ScoresPlayerStatsRecord,
 } from "../../src/lib/sports-api/scores365-player-stats.ts";
@@ -190,4 +191,115 @@ test("formatHeightToCm converts imperial and metric heights to centimeters", () 
   assert.equal(formatHeightToCm("1.90 m"), "190 cm");
   assert.equal(formatHeightToCm("185 cm"), "185 cm");
   assert.equal(formatHeightToCm(null), null);
+});
+
+test("aggregate365ScoresLigaSeasonProfile restricts summary and statsGroups to Liga while keeping Copa in recentMatches", () => {
+  const copaGame: Scores365GameDetail = {
+    id: 4899385,
+    startTime: "2026-12-03T19:00:00+00:00",
+    competitionDisplayName: "Copa del Rey",
+    statusGroup: 4,
+    homeCompetitor: {
+      id: 400,
+      name: "CE Sabadell",
+      score: 0,
+      imageVersion: 1,
+      lineups: { formation: "4-4-2", members: [] },
+    },
+    awayCompetitor: {
+      id: SCORES365_SPORTING_ID,
+      name: "Sporting de Gijón",
+      score: 2,
+      imageVersion: 1,
+      lineups: {
+        formation: "4-4-2",
+        members: [
+          {
+            id: 2001,
+            status: 1,
+            ranking: null,
+            position: { id: 1, shortName: "Goalkeeper" },
+            stats: [
+              { type: 30, value: "90'" },
+              { type: 23, value: "4" },
+              { type: 35, value: "0" },
+            ],
+          },
+          {
+            id: 1002,
+            status: 1,
+            ranking: null,
+            position: { id: 4, shortName: "Attacker" },
+            stats: [
+              { type: 30, value: "90'" },
+              { type: 27, value: "2" },
+              { type: 26, value: "0" },
+            ],
+          },
+        ],
+      },
+    },
+    members: [
+      { id: 2001, athleteId: 55555, name: "Egoitz Arana", jerseyNumber: 26 },
+      { id: 1002, athleteId: 22222, name: "Diego Matabuena", jerseyNumber: 34 },
+    ],
+    events: [
+      { eventType: { id: 2, name: "Tarjeta amarilla" }, gameTime: 80, playerId: 1002 },
+    ],
+  };
+
+  // Player who played both Liga (sampleGame) and Copa (copaGame):
+  // summary & statsGroups must reflect ONLY Liga (90', 1 goal, 1 yellow card, rating 7.8)
+  const mataProfile = aggregate365ScoresLigaSeasonProfile(
+    [copaGame, sampleGame],
+    "Mata",
+    34,
+    "Diego Matabuena",
+    12345
+  );
+
+  assert.equal(mataProfile.fotmobId, 12345);
+  assert.deepEqual(mataProfile.summary, {
+    matchesPlayed: 1,
+    minutesPlayed: 90,
+    averageRating: 7.8,
+  });
+
+  const rematesGroup = mataProfile.statsGroups.find((g) => g.title === "Remates");
+  assert.ok(rematesGroup);
+  assert.equal(rematesGroup.items.find((i) => i.title === "Goles")?.statValue, "1");
+  assert.equal(
+    rematesGroup.items.find((i) => i.title === "Goles esperados (xG)")?.statValue,
+    "0.42"
+  );
+
+  const disciplinaGroup = mataProfile.statsGroups.find((g) => g.title === "Disciplina");
+  assert.ok(disciplinaGroup);
+  assert.equal(
+    disciplinaGroup.items.find((i) => i.title === "Tarjetas amarillas")?.statValue,
+    "1"
+  );
+
+  assert.equal(mataProfile.recentMatches.length, 2);
+  assert.equal(mataProfile.recentMatches[0].competition, "LaLiga Hypermotion");
+  assert.equal(mataProfile.recentMatches[1].competition, "Copa del Rey");
+  assert.equal(mataProfile.recentMatches[1].goals, 2);
+
+  // Copa-only player must still show 0 Liga matches/minutes and empty statsGroups (no Copa fallback)
+  const aranaProfile = aggregate365ScoresLigaSeasonProfile(
+    [sampleGame, copaGame],
+    "Egoitz Arana",
+    26,
+    "Egoitz Arana"
+  );
+  assert.deepEqual(aranaProfile.summary, {
+    matchesPlayed: 0,
+    minutesPlayed: 0,
+    averageRating: null,
+  });
+  assert.equal(aranaProfile.statsGroups.length, 0);
+  const aranaCopaLog = aranaProfile.recentMatches.find((m) => m.competition === "Copa del Rey");
+  assert.ok(aranaCopaLog);
+  assert.equal(aranaCopaLog.playedInMatch, true);
+  assert.equal(aranaCopaLog.minutesPlayed, 90);
 });

@@ -2,7 +2,12 @@ import {
   normalizeAthleteName,
   type DomainPlayerMatchStats,
 } from "./types.ts";
-import type { PlayerSeasonMatchLog } from "./fotmob-player-profile-types.ts";
+import type {
+  DomainPlayerProfile,
+  PlayerProfileStatGroup,
+  PlayerProfileStatItem,
+  PlayerSeasonMatchLog,
+} from "./fotmob-player-profile-types.ts";
 import { normalizePlayerSearchKey, lookupPlayerStats } from "./player-stats-matcher.ts";
 import {
   fetch365ScoresGameDetail,
@@ -281,20 +286,28 @@ export function parse365ScoresPlayerStatsRecord(
   return result;
 }
 
-/**
- * Extracts a single player's season match log entry from a 365Scores game payload.
- */
-export function extractPlayerMatchLogFrom365ScoresGame(
+function findSportingMemberMatchInGame(
   game: Scores365GameDetail,
   playerName: string,
   shirtNumber: number | null,
   fullName?: string | null
-): PlayerSeasonMatchLog | null {
+): {
+  readonly isHome: boolean;
+  readonly sportingComp: Scores365GameDetail["homeCompetitor"];
+  readonly oppComp: Scores365GameDetail["homeCompetitor"];
+  readonly membersMap: ReadonlyMap<number, Scores365MemberMeta>;
+  readonly matchedMember: Scores365LineupMember | null;
+  readonly bestScore: number;
+} | null {
   const isHome = game.homeCompetitor.id === SCORES365_SPORTING_ID;
   const sportingComp = isHome ? game.homeCompetitor : game.awayCompetitor;
   const oppComp = isHome ? game.awayCompetitor : game.homeCompetitor;
 
-  if (sportingComp.id !== SCORES365_SPORTING_ID && !isHome && game.awayCompetitor.id !== SCORES365_SPORTING_ID) {
+  if (
+    sportingComp.id !== SCORES365_SPORTING_ID &&
+    !isHome &&
+    game.awayCompetitor.id !== SCORES365_SPORTING_ID
+  ) {
     return null;
   }
 
@@ -304,20 +317,6 @@ export function extractPlayerMatchLogFrom365ScoresGame(
       membersMap.set(m.id, m);
     }
   }
-
-  const homeScore = Math.max(0, Math.round(game.homeCompetitor.score ?? 0));
-  const awayScore = Math.max(0, Math.round(game.awayCompetitor.score ?? 0));
-  const sportingScore = isHome ? homeScore : awayScore;
-  const oppScore = isHome ? awayScore : homeScore;
-  const result: "W" | "D" | "L" =
-    sportingScore > oppScore ? "W" : sportingScore === oppScore ? "D" : "L";
-
-  const oppName = oppComp.name ?? "Rival";
-  const opponentCrestUrl = resolveTeamCrestUrl(
-    build365ScoresCrestUrl(oppComp.id, oppComp.imageVersion ?? 1),
-    oppName,
-    false
-  );
 
   let matchedMember: Scores365LineupMember | null = null;
   let bestScore = 0;
@@ -336,6 +335,43 @@ export function extractPlayerMatchLogFrom365ScoresGame(
     }
   }
 
+  return {
+    isHome,
+    sportingComp,
+    oppComp,
+    membersMap,
+    matchedMember: bestScore >= 40 ? matchedMember : null,
+    bestScore,
+  };
+}
+
+/**
+ * Extracts a single player's season match log entry from a 365Scores game payload.
+ */
+export function extractPlayerMatchLogFrom365ScoresGame(
+  game: Scores365GameDetail,
+  playerName: string,
+  shirtNumber: number | null,
+  fullName?: string | null
+): PlayerSeasonMatchLog | null {
+  const match = findSportingMemberMatchInGame(game, playerName, shirtNumber, fullName);
+  if (!match) return null;
+
+  const { isHome, sportingComp, oppComp, matchedMember } = match;
+  const homeScore = Math.max(0, Math.round(game.homeCompetitor.score ?? 0));
+  const awayScore = Math.max(0, Math.round(game.awayCompetitor.score ?? 0));
+  const sportingScore = isHome ? homeScore : awayScore;
+  const oppScore = isHome ? awayScore : homeScore;
+  const result: "W" | "D" | "L" =
+    sportingScore > oppScore ? "W" : sportingScore === oppScore ? "D" : "L";
+
+  const oppName = oppComp.name ?? "Rival";
+  const opponentCrestUrl = resolveTeamCrestUrl(
+    build365ScoresCrestUrl(oppComp.id, oppComp.imageVersion ?? 1),
+    oppName,
+    false
+  );
+
   let minutesPlayed = 0;
   let goals = 0;
   let assists = 0;
@@ -346,7 +382,7 @@ export function extractPlayerMatchLogFrom365ScoresGame(
   let onBench = false;
   let playedInMatch = false;
 
-  if (matchedMember && bestScore >= 40) {
+  if (matchedMember) {
     const statMap = new Map<number, string>();
     for (const s of matchedMember.stats ?? []) {
       statMap.set(s.type, s.value);
@@ -360,18 +396,18 @@ export function extractPlayerMatchLogFrom365ScoresGame(
       goals = statMap.has(27)
         ? parseNumericStat(statMap.get(27))
         : (game.events ?? []).filter(
-            (e) => e.eventType?.id === 1 && e.playerId === matchedMember?.id
+            (e) => e.eventType?.id === 1 && e.playerId === matchedMember.id
           ).length;
       assists = statMap.has(26)
         ? parseNumericStat(statMap.get(26))
         : (game.events ?? []).filter(
-            (e) => e.eventType?.id === 1 && (e.extraPlayers ?? []).includes(matchedMember?.id ?? -1)
+            (e) => e.eventType?.id === 1 && (e.extraPlayers ?? []).includes(matchedMember.id)
           ).length;
       yellowCards = (game.events ?? []).filter(
-        (e) => e.eventType?.id === 2 && e.playerId === matchedMember?.id
+        (e) => e.eventType?.id === 2 && e.playerId === matchedMember.id
       ).length;
       redCards = (game.events ?? []).filter(
-        (e) => e.eventType?.id === 3 && e.playerId === matchedMember?.id
+        (e) => e.eventType?.id === 3 && e.playerId === matchedMember.id
       ).length;
 
       if (
@@ -391,9 +427,13 @@ export function extractPlayerMatchLogFrom365ScoresGame(
     }
   }
 
+  const compLower = (game.competitionDisplayName ?? "").toLowerCase();
+  const competition = compLower.includes("copa") ? "Copa del Rey" : "LaLiga Hypermotion";
+
   return {
     matchId: game.id,
     date: game.startTime ?? "",
+    competition,
     opponentName: oppName,
     opponentTeamId: oppComp.id,
     opponentCrestUrl,
@@ -477,4 +517,332 @@ export async function fetch365ScoresPlayerSingleMatchStats(
     return lookupPlayerStats({ name: fullName, jersey: shirtNumber ?? null }, statsRecord);
   }
   return null;
+}
+
+/**
+ * Aggregates strictly LaLiga Hypermotion match stats from 365Scores into uniform
+ * `statsGroups` and `summary`, while preserving all official matches (Liga + Copa)
+ * in `recentMatches`.
+ */
+export function aggregate365ScoresLigaSeasonProfile(
+  games: readonly Scores365GameDetail[],
+  playerName: string,
+  shirtNumber: number | null,
+  fullName?: string | null,
+  fotmobId: number = 0
+): DomainPlayerProfile {
+  const recentMatches: PlayerSeasonMatchLog[] = [];
+
+  let ligaMatches = 0;
+  let ligaMinutes = 0;
+  let ratingSum = 0;
+  let ratingCount = 0;
+  let isGoalkeeper = false;
+
+  let goals = 0;
+  let xG = 0;
+  let xGOT = 0;
+  let totalShots = 0;
+  let shotsOnTarget = 0;
+  let assists = 0;
+  let xA = 0;
+  let chancesCreated = 0;
+  let accuratePasses = 0;
+  let totalPasses = 0;
+  let accurateLongBalls = 0;
+  let totalLongBalls = 0;
+  let passesFinalThird = 0;
+  let dribblesWon = 0;
+  let dribblesTotal = 0;
+  let duelsWon = 0;
+  let duelsTotal = 0;
+  let touches = 0;
+  let dispossessed = 0;
+  let wasFouled = 0;
+  let tacklesWon = 0;
+  let interceptions = 0;
+  let clearances = 0;
+  let blocks = 0;
+  let recoveries = 0;
+  let possWonFinalThird = 0;
+  let yellowCards = 0;
+  let redCards = 0;
+  let foulsCommitted = 0;
+  let saves = 0;
+  let goalsConceded = 0;
+  let goalsPrevented = 0;
+  let hasGoalsPrevented = false;
+  let cleanSheets = 0;
+  let highClaims = 0;
+  let punches = 0;
+  let sweeperActions = 0;
+
+  for (const game of games) {
+    const log = extractPlayerMatchLogFrom365ScoresGame(game, playerName, shirtNumber, fullName);
+    if (!log) continue;
+    recentMatches.push(log);
+
+    // Strictly LaLiga Hypermotion for season summary & statsGroups
+    if (log.competition !== "LaLiga Hypermotion" || !log.playedInMatch) {
+      continue;
+    }
+
+    const match = findSportingMemberMatchInGame(game, playerName, shirtNumber, fullName);
+    const member = match?.matchedMember;
+    if (!member) continue;
+
+    ligaMatches += 1;
+    ligaMinutes += log.minutesPlayed;
+    if (log.rating !== null) {
+      ratingSum += log.rating;
+      ratingCount += 1;
+    }
+
+    if (member.position?.id === 1 || member.position?.shortName === "Goalkeeper") {
+      isGoalkeeper = true;
+    }
+
+    const statMap = new Map<number, string>();
+    for (const s of member.stats ?? []) {
+      statMap.set(s.type, s.value);
+    }
+
+    const passRatio = parseRatioStat(statMap.get(19));
+    const longRatio = parseRatioStat(statMap.get(53));
+    const dribbleRatio = parseRatioStat(statMap.get(54));
+    const tackleRatio = parseRatioStat(statMap.get(39));
+    const groundRatio = parseRatioStat(statMap.get(55));
+    const aerialRatio = parseRatioStat(statMap.get(56));
+
+    goals += log.goals;
+    assists += log.assists;
+    yellowCards += log.yellowCards;
+    redCards += log.redCards;
+
+    xG += parseNumericStat(statMap.get(76));
+    xGOT += parseNumericStat(statMap.get(79));
+    totalShots += parseNumericStat(statMap.get(3));
+    shotsOnTarget += parseNumericStat(statMap.get(4));
+    xA += parseNumericStat(statMap.get(78));
+    chancesCreated += parseNumericStat(statMap.get(46));
+    accuratePasses += passRatio.won;
+    totalPasses += passRatio.total;
+    accurateLongBalls += longRatio.won;
+    totalLongBalls += longRatio.total;
+    passesFinalThird += parseNumericStat(statMap.get(80));
+    dribblesWon += dribbleRatio.won;
+    dribblesTotal += dribbleRatio.total;
+    duelsWon += groundRatio.won + aerialRatio.won;
+    duelsTotal += groundRatio.total + aerialRatio.total;
+    touches += parseNumericStat(statMap.get(45));
+    dispossessed += parseNumericStat(statMap.get(73));
+    wasFouled += parseNumericStat(statMap.get(37));
+    tacklesWon += tackleRatio.won;
+    interceptions += parseNumericStat(statMap.get(41));
+    clearances += parseNumericStat(statMap.get(40));
+    blocks += parseNumericStat(statMap.get(59) ?? statMap.get(6));
+    recoveries += parseNumericStat(statMap.get(86));
+    possWonFinalThird += parseNumericStat(statMap.get(84));
+    foulsCommitted += parseNumericStat(statMap.get(42));
+
+    if (isGoalkeeper) {
+      const mSaves = parseNumericStat(statMap.get(23));
+      const mConceded = parseNumericStat(statMap.get(35));
+      saves += mSaves;
+      goalsConceded += mConceded;
+      if (statMap.has(83)) {
+        goalsPrevented += parseNumericStat(statMap.get(83));
+        hasGoalsPrevented = true;
+      }
+      if (log.minutesPlayed >= 60 && mConceded === 0) {
+        cleanSheets += 1;
+      }
+      highClaims += parseNumericStat(statMap.get(57));
+      punches += parseNumericStat(statMap.get(43));
+      sweeperActions += parseNumericStat(statMap.get(85));
+    }
+  }
+
+  recentMatches.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  const per90 = (val: number): number =>
+    ligaMinutes >= 90 ? Math.round((val / (ligaMinutes / 90)) * 100) / 100 : 0;
+  const pct = (part: number, total: number): string | null =>
+    total > 0 ? `${((part / total) * 100).toFixed(1)}%` : null;
+
+  const statsGroups: PlayerProfileStatGroup[] = [];
+
+  if (ligaMatches > 0) {
+    if (isGoalkeeper) {
+      const savePct = pct(saves, saves + goalsConceded);
+      const gkItems: PlayerProfileStatItem[] = [
+        { title: "Paradas", statValue: String(saves), per90: per90(saves) },
+        ...(savePct
+          ? [{ title: "Eficacia en paradas (%)", statValue: savePct, per90: 0 }]
+          : []),
+        { title: "Goles encajados", statValue: String(goalsConceded), per90: per90(goalsConceded) },
+        ...(hasGoalsPrevented
+          ? [
+              {
+                title: "Goles evitados",
+                statValue: `${goalsPrevented > 0 ? "+" : ""}${goalsPrevented.toFixed(2)}`,
+                per90: 0,
+              },
+            ]
+          : []),
+        { title: "Porterías a cero", statValue: String(cleanSheets), per90: per90(cleanSheets) },
+        { title: "Salidas por alto", statValue: String(highClaims), per90: per90(highClaims) },
+        { title: "Despejes de puños", statValue: String(punches), per90: per90(punches) },
+        { title: "Acciones de líbero", statValue: String(sweeperActions), per90: per90(sweeperActions) },
+      ];
+      statsGroups.push({ title: "Portería", items: gkItems });
+    } else {
+      const shotPct = pct(shotsOnTarget, totalShots);
+      statsGroups.push({
+        title: "Remates",
+        items: [
+          { title: "Goles", statValue: String(goals), per90: per90(goals) },
+          { title: "Goles esperados (xG)", statValue: xG.toFixed(2), per90: per90(xG) },
+          { title: "xG a puerta (xGOT)", statValue: xGOT.toFixed(2), per90: per90(xGOT) },
+          { title: "Tiros totales", statValue: String(totalShots), per90: per90(totalShots) },
+          { title: "Tiros a puerta", statValue: String(shotsOnTarget), per90: per90(shotsOnTarget) },
+          ...(shotPct
+            ? [{ title: "Eficacia de tiro (%)", statValue: shotPct, per90: 0 }]
+            : []),
+        ],
+      });
+    }
+
+    const passPct = pct(accuratePasses, totalPasses);
+    const longPct = pct(accurateLongBalls, totalLongBalls);
+    statsGroups.push({
+      title: "Pases",
+      items: [
+        ...(!isGoalkeeper || assists > 0
+          ? [{ title: "Asistencias", statValue: String(assists), per90: per90(assists) }]
+          : []),
+        { title: "Asistencias esperadas (xA)", statValue: xA.toFixed(2), per90: per90(xA) },
+        { title: "Ocasiones creadas", statValue: String(chancesCreated), per90: per90(chancesCreated) },
+        { title: "Pases precisos", statValue: String(accuratePasses), per90: per90(accuratePasses) },
+        ...(passPct ? [{ title: "Precisión de pases (%)", statValue: passPct, per90: 0 }] : []),
+        { title: "Balones largos precisos", statValue: String(accurateLongBalls), per90: per90(accurateLongBalls) },
+        ...(longPct ? [{ title: "Precisión balones largos (%)", statValue: longPct, per90: 0 }] : []),
+        { title: "Pases al último tercio", statValue: String(passesFinalThird), per90: per90(passesFinalThird) },
+      ],
+    });
+
+    if (!isGoalkeeper) {
+      const dribblePct = pct(dribblesWon, dribblesTotal);
+      const duelPct = pct(duelsWon, duelsTotal);
+      statsGroups.push({
+        title: "Posesión",
+        items: [
+          { title: "Regates", statValue: String(dribblesWon), per90: per90(dribblesWon) },
+          ...(dribblePct
+            ? [{ title: "Éxito en regates (%)", statValue: dribblePct, per90: 0 }]
+            : []),
+          { title: "Duelos ganados", statValue: String(duelsWon), per90: per90(duelsWon) },
+          ...(duelPct ? [{ title: "Duelos ganados (%)", statValue: duelPct, per90: 0 }] : []),
+          { title: "Toques", statValue: String(touches), per90: per90(touches) },
+          { title: "Pérdidas de balón", statValue: String(dispossessed), per90: per90(dispossessed) },
+          { title: "Faltas recibidas", statValue: String(wasFouled), per90: per90(wasFouled) },
+        ],
+      });
+    }
+
+    const defensiveActions = tacklesWon + interceptions + clearances + blocks;
+    statsGroups.push({
+      title: "Defensa",
+      items: [
+        { title: "Acciones defensivas", statValue: String(defensiveActions), per90: per90(defensiveActions) },
+        { title: "Entradas con éxito", statValue: String(tacklesWon), per90: per90(tacklesWon) },
+        { title: "Intercepciones", statValue: String(interceptions), per90: per90(interceptions) },
+        { title: "Despejes", statValue: String(clearances), per90: per90(clearances) },
+        { title: "Bloqueos", statValue: String(blocks), per90: per90(blocks) },
+        { title: "Recuperaciones", statValue: String(recoveries), per90: per90(recoveries) },
+        ...(!isGoalkeeper
+          ? [
+              {
+                title: "Recuperaciones en 3/4",
+                statValue: String(possWonFinalThird),
+                per90: per90(possWonFinalThird),
+              },
+            ]
+          : []),
+      ],
+    });
+
+    statsGroups.push({
+      title: "Disciplina",
+      items: [
+        { title: "Tarjetas amarillas", statValue: String(yellowCards), per90: 0 },
+        { title: "Tarjetas rojas", statValue: String(redCards), per90: 0 },
+        { title: "Faltas cometidas", statValue: String(foulsCommitted), per90: per90(foulsCommitted) },
+      ],
+    });
+  }
+
+  const averageRating =
+    ratingCount > 0 ? Math.round((ratingSum / ratingCount) * 100) / 100 : null;
+
+  return {
+    fotmobId,
+    name: playerName,
+    shirtNumber,
+    biometrics: {
+      height: null,
+      age: null,
+      birthDate: null,
+      preferredFoot: null,
+      country: null,
+      countryCode: null,
+      marketValue: null,
+      contractEnd: null,
+    },
+    positions: {
+      primaryPosition: "",
+      primaryPositionShort: "",
+      allPositions: [],
+    },
+    heatmap: [],
+    statsGroups,
+    recentMatches,
+    summary: {
+      matchesPlayed: ligaMatches,
+      minutesPlayed: ligaMinutes,
+      averageRating,
+    },
+  };
+}
+
+/**
+ * Fetches all official 365Scores Sporting matches and builds a uniform Liga-only
+ * statistical profile paired with the full official match history (Liga + Copa).
+ */
+export async function build365ScoresPlayerSeasonProfile(
+  playerName: string,
+  shirtNumber: number | null,
+  fullName?: string | null,
+  fotmobId: number = 0
+): Promise<DomainPlayerProfile | null> {
+  try {
+    const seasonGames = await fetch365ScoresSportingSeasonGames();
+    if (seasonGames.length === 0) return null;
+
+    const settled = await Promise.allSettled(
+      seasonGames.map((g) => fetch365ScoresGameDetail(g.id))
+    );
+
+    const games: Scores365GameDetail[] = [];
+    for (const item of settled) {
+      if (item.status === "fulfilled" && item.value) {
+        games.push(item.value);
+      }
+    }
+
+    if (games.length === 0) return null;
+    return aggregate365ScoresLigaSeasonProfile(games, playerName, shirtNumber, fullName, fotmobId);
+  } catch {
+    return null;
+  }
 }
