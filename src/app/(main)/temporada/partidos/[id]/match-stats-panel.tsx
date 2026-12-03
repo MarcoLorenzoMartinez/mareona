@@ -1,4 +1,4 @@
-import type { DomainMatchDetail, DomainMatchStatItem } from "@/lib/sports-api/types";
+import { filterPopulatedStatGroups, type DomainMatchDetail, type DomainMatchStatItem } from "@/lib/sports-api/types";
 import { getTeamPrimaryColor } from "@/lib/sports-api/team-colors";
 import { getDictionary } from "@/i18n";
 import { ShotMapCanvas } from "./shot-map-canvas";
@@ -29,9 +29,10 @@ export function MatchStatsPanel({ match }: { readonly match: DomainMatchDetail }
   const dict = getDictionary();
   const t = dict.season.matchDetail.stats;
   const adv = match.advancedStats;
+  const visibleGroups = filterPopulatedStatGroups(match.statGroups);
   const isScheduled = match.status === "scheduled";
   const isLive = match.status === "live";
-  const hasStats = !isScheduled && (match.statGroups.length > 0 || Boolean(adv));
+  const hasStats = !isScheduled && (visibleGroups.length > 0 || Boolean(adv));
 
   if (!hasStats) {
     if (isLive) {
@@ -51,10 +52,10 @@ export function MatchStatsPanel({ match }: { readonly match: DomainMatchDetail }
   const homeColor = getTeamPrimaryColor({ teamExternalId: match.homeTeam.externalId, teamName: match.homeTeam.name, isSporting: match.homeTeam.isSporting });
   const awayColor = getTeamPrimaryColor({ teamExternalId: match.awayTeam.externalId, teamName: match.awayTeam.name, isSporting: match.awayTeam.isSporting });
 
-  const attackGrp = match.statGroups.find((g) => g.groupKey === "attack");
-  const controlGrp = match.statGroups.find((g) => g.groupKey === "control");
-  const defenseGrp = match.statGroups.find((g) => g.groupKey === "defense");
-  const discGrp = match.statGroups.find((g) => g.groupKey === "discipline");
+  const attackGrp = visibleGroups.find((g) => g.groupKey === "attack");
+  const controlGrp = visibleGroups.find((g) => g.groupKey === "control");
+  const defenseGrp = visibleGroups.find((g) => g.groupKey === "defense");
+  const discGrp = visibleGroups.find((g) => g.groupKey === "discipline");
 
   // Grupos balanceados con títulos simples de 1 palabra y alturas uniformes
   const cards: StatGroupCard[] = adv
@@ -101,7 +102,7 @@ export function MatchStatsPanel({ match }: { readonly match: DomainMatchDetail }
           stats: discGrp?.stats.map(toItem) ?? [],
         },
       ]
-    : match.statGroups.map((g) => ({ title: g.title, stats: g.stats.map(toItem) }));
+    : visibleGroups.map((g) => ({ title: g.title, stats: g.stats.map(toItem) }));
 
   return (
     <div className="flex flex-col gap-6">

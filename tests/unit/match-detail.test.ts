@@ -132,6 +132,65 @@ test("transformEspnMatchDetail normalizes Copa del Rey competition and roundName
   assert.equal(detail.awayTeam.name, "Real Sporting");
 });
 
+test("transformEspnMatchDetail omits placeholder all-zero stat groups on Copa del Rey boxscores", () => {
+  const copaWithZeroBoxscore: EspnMatchSummaryResponse = {
+    header: {
+      id: "401936402",
+      league: { id: "3951", name: "Spanish Copa del Rey" },
+      season: { year: 2026, name: "2026-27 Spanish Copa del Rey, Second Round" },
+      competitions: [
+        {
+          id: "401936402",
+          date: "2026-12-02T19:00Z",
+          timeValid: true,
+          status: { type: { state: "post", description: "Full Time" } },
+          competitors: [
+            { id: "11487", homeAway: "home", score: "0", team: { id: "11487", displayName: "CD Sabadell" } },
+            { id: "3788", homeAway: "away", score: "3", team: { id: "3788", displayName: "Sporting Gijón" } },
+          ],
+        },
+      ],
+    },
+    boxscore: {
+      teams: [
+        {
+          team: { id: "11487", displayName: "CD Sabadell" },
+          statistics: [
+            { name: "possessionPct", displayValue: "0" },
+            { name: "totalPasses", displayValue: "0" },
+            { name: "totalShots", displayValue: "0" },
+            { name: "foulsCommitted", displayValue: "0" },
+            { name: "yellowCards", displayValue: "4" },
+            { name: "redCards", displayValue: "0" },
+          ],
+        },
+        {
+          team: { id: "3788", displayName: "Sporting Gijón" },
+          statistics: [
+            { name: "possessionPct", displayValue: "0" },
+            { name: "totalPasses", displayValue: "0" },
+            { name: "totalShots", displayValue: "0" },
+            { name: "foulsCommitted", displayValue: "0" },
+            { name: "yellowCards", displayValue: "3" },
+            { name: "redCards", displayValue: "0" },
+          ],
+        },
+      ],
+    },
+  };
+
+  const detail = transformEspnMatchDetail(copaWithZeroBoxscore, null);
+  assert.ok(detail);
+  assert.equal(detail.statGroups.length, 1);
+  assert.equal(detail.statGroups[0]?.groupKey, "discipline");
+  assert.deepEqual(
+    detail.statGroups[0]?.stats.map((s) => s.key),
+    ["yellowCards"]
+  );
+  assert.equal(detail.statGroups[0]?.stats[0]?.homeValue, "4");
+  assert.equal(detail.statGroups[0]?.stats[0]?.awayValue, "3");
+});
+
 test("transformEspnMatchDetail correctly handles scheduled match with no attendance", () => {
   const scheduledData: EspnMatchSummaryResponse = {
     header: {

@@ -1295,6 +1295,8 @@ export function transformEspnMatchDetail(
     }
   }
 
+  const filteredStatGroups = filterPopulatedStatGroups(statGroups);
+
   // Extract rosters & lineups
   const transformLineup = (
     teamCompId: string,
@@ -1470,10 +1472,41 @@ export function transformEspnMatchDetail(
     homeScore,
     awayScore,
     events: eventsWithScores,
-    statGroups,
+    statGroups: filteredStatGroups,
     homeLineup,
     awayLineup,
   };
+}
+
+/**
+ * Strips empty placeholder stat groups emitted by ESPN on competitions without
+ * full Opta coverage (such as early rounds of Copa del Rey, where possession,
+ * passes, shots, and fouls all arrive as `"0"` and only cards have real data).
+ *
+ * @param groups Raw stat groups from ESPN match summary or cache.
+ * @returns Filtered stat groups containing only genuinely populated metrics.
+ */
+export function filterPopulatedStatGroups(
+  groups: readonly DomainMatchStatGroup[]
+): DomainMatchStatGroup[] {
+  const nonEmptyGroups = groups.filter((g) =>
+    g.stats.some((s) => s.homeNumeric > 0 || s.awayNumeric > 0)
+  );
+
+  const hasMatchPlayFeed = nonEmptyGroups.some(
+    (g) => g.groupKey === "control" || g.groupKey === "attack"
+  );
+
+  if (hasMatchPlayFeed) {
+    return nonEmptyGroups;
+  }
+
+  return nonEmptyGroups
+    .map((g) => ({
+      ...g,
+      stats: g.stats.filter((s) => s.homeNumeric > 0 || s.awayNumeric > 0),
+    }))
+    .filter((g) => g.stats.length > 0);
 }
 
 /**
