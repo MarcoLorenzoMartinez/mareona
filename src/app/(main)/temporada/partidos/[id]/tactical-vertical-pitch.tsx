@@ -76,6 +76,8 @@ export function TacticalVerticalPitch({
         const domainMatch = findMatchingStarter(starter, starters);
         const stats = domainMatch ? lookupPlayerStats(domainMatch, playerStats, starter.id) : null;
         const { pitchX, pitchY } = calculateVerticalPitchCoordinates(starter.x, starter.y);
+        const isDenseRow =
+          tactical.starters.filter((s) => Math.abs(s.y - starter.y) < 0.08).length >= 5;
 
         const playerWithPhoto = domainMatch
           ? { ...domainMatch, photoUrl: starter.photoUrl || domainMatch.photoUrl }
@@ -91,6 +93,7 @@ export function TacticalVerticalPitch({
             pitchX={pitchX}
             pitchY={pitchY}
             size="normal"
+            dense={isDenseRow}
             onClick={
               playerWithPhoto && onSelectPlayer
                 ? () => onSelectPlayer(playerWithPhoto, stats, team, teamColor, textColor)

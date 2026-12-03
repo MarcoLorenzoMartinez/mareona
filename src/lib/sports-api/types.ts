@@ -1321,25 +1321,77 @@ export function transformEspnMatchDetail(
       if (pos === "goalkeeper" || abbr === "G" || abbr === "GK" || name.includes("goalkeeper")) {
         return { rank: 100, subpos: "POR" };
       }
-      if (pos === "defender" || abbr.startsWith("C") || abbr.endsWith("B") || name.includes("defender")) {
-        if (abbr.includes("LB") || abbr.includes("LWB") || name.includes("left back")) return { rank: 210, subpos: "LI" };
-        if (abbr.includes("CD-L") || abbr.includes("CB-L") || abbr.includes("LCB") || name.includes("center left")) return { rank: 220, subpos: "DFC" };
-        if (abbr.includes("CD-R") || abbr.includes("CB-R") || abbr.includes("RCB") || name.includes("center right")) return { rank: 240, subpos: "DFC" };
-        if (abbr.includes("RB") || abbr.includes("RWB") || name.includes("right back")) return { rank: 250, subpos: "LD" };
+
+      const isDefenderAbbr =
+        abbr === "D" ||
+        abbr.startsWith("CD") ||
+        abbr.startsWith("CB") ||
+        abbr === "LB" ||
+        abbr === "LWB" ||
+        abbr === "RB" ||
+        abbr === "RWB" ||
+        abbr === "LCB" ||
+        abbr === "RCB";
+
+      if (pos === "defender" || isDefenderAbbr || name.includes("defender") || name.includes("back")) {
+        if (abbr.includes("LB") || abbr.includes("LWB") || name.includes("left back")) {
+          return { rank: 210, subpos: "LI" };
+        }
+        if (abbr.includes("CD-L") || abbr.includes("CB-L") || abbr.includes("LCB") || name.includes("center left")) {
+          return { rank: 220, subpos: "DFC" };
+        }
+        if (abbr.includes("CD-R") || abbr.includes("CB-R") || abbr.includes("RCB") || name.includes("center right")) {
+          return { rank: 240, subpos: "DFC" };
+        }
+        if (abbr.includes("RB") || abbr.includes("RWB") || name.includes("right back")) {
+          return { rank: 250, subpos: "LD" };
+        }
         return { rank: 230, subpos: "DFC" };
       }
-      if (pos === "midfielder" || abbr.includes("M") || name.includes("midfield")) {
-        if (abbr.includes("LM") || abbr.includes("LW") || abbr.includes("AM-L") || abbr.includes("AML") || name.includes("left")) return { rank: 310, subpos: "MI" };
-        if (abbr.includes("DM-L") || abbr.includes("CM-L") || abbr.includes("DML") || abbr.includes("CML")) return { rank: 320, subpos: "MC" };
-        if (abbr.includes("DM-R") || abbr.includes("CM-R") || abbr.includes("DMR") || abbr.includes("CMR")) return { rank: 340, subpos: "MC" };
-        if (abbr.includes("RM") || abbr.includes("RW") || abbr.includes("AM-R") || abbr.includes("AMR") || name.includes("right")) return { rank: 350, subpos: "MD" };
-        if (abbr.includes("DM") || abbr.includes("CDM") || name.includes("defensive")) return { rank: 330, subpos: "MCD" };
-        if (abbr.includes("AM") || abbr.includes("CAM") || name.includes("attacking")) return { rank: 335, subpos: "MP" };
-        return { rank: 330, subpos: "MC" };
+
+      const isForwardAbbr =
+        abbr === "F" ||
+        abbr.startsWith("CF") ||
+        abbr.startsWith("ST") ||
+        abbr === "LF" ||
+        abbr === "LS" ||
+        abbr === "LW" ||
+        abbr === "RF" ||
+        abbr === "RS" ||
+        abbr === "RW";
+
+      if (pos === "forward" || isForwardAbbr || name.includes("forward") || name.includes("striker")) {
+        if (abbr === "LF" || abbr === "LS" || abbr === "LW" || name.includes("left winger")) {
+          return { rank: 410, subpos: "EI" };
+        }
+        if (abbr.includes("CF-L") || abbr.includes("ST-L") || name.includes("center left") || name.includes("left")) {
+          return { rank: 420, subpos: "DC" };
+        }
+        if (abbr.includes("CF-R") || abbr.includes("ST-R") || name.includes("center right") || name.includes("right")) {
+          return { rank: 440, subpos: "DC" };
+        }
+        if (abbr === "RF" || abbr === "RS" || abbr === "RW" || name.includes("right winger")) {
+          return { rank: 450, subpos: "ED" };
+        }
+        return { rank: 430, subpos: "DC" };
       }
-      if (abbr.includes("LF") || abbr.includes("LS") || name.includes("left")) return { rank: 410, subpos: "EI" };
-      if (abbr.includes("RF") || abbr.includes("RS") || name.includes("right")) return { rank: 430, subpos: "ED" };
-      return { rank: 420, subpos: "DC" };
+
+      // Midfielders ordered by longitudinal line (DM -> CM/LM/RM -> AM) and lateral flank (L -> R)
+      if (abbr.startsWith("DM") || abbr.startsWith("CDM") || name.includes("defensive")) {
+        if (abbr.includes("-L") || abbr.endsWith("L") || name.includes("left")) return { rank: 310, subpos: "MCD" };
+        if (abbr.includes("-R") || abbr.endsWith("R") || name.includes("right")) return { rank: 320, subpos: "MCD" };
+        return { rank: 315, subpos: "MCD" };
+      }
+      if (abbr.startsWith("AM") || abbr.startsWith("CAM") || name.includes("attacking")) {
+        if (abbr.includes("-L") || abbr.endsWith("L") || name.includes("left")) return { rank: 380, subpos: "MP" };
+        if (abbr.includes("-R") || abbr.endsWith("R") || name.includes("right")) return { rank: 390, subpos: "MP" };
+        return { rank: 385, subpos: "MP" };
+      }
+      if (abbr === "LM" || name.includes("left midfielder")) return { rank: 340, subpos: "MI" };
+      if (abbr.includes("CM-L") || abbr.includes("CML") || name.includes("center left")) return { rank: 345, subpos: "MC" };
+      if (abbr.includes("CM-R") || abbr.includes("CMR") || name.includes("center right")) return { rank: 355, subpos: "MC" };
+      if (abbr === "RM" || name.includes("right midfielder")) return { rank: 360, subpos: "MD" };
+      return { rank: 350, subpos: "MC" };
     };
 
     const parseSubFlag = (

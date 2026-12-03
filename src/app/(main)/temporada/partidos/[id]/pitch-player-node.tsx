@@ -16,6 +16,7 @@ interface PitchPlayerNodeProps {
   readonly pitchX: number;
   readonly pitchY: number;
   readonly size?: "compact" | "normal";
+  readonly dense?: boolean;
   readonly onClick?: () => void;
 }
 
@@ -41,6 +42,7 @@ export function PitchPlayerNode({
   pitchX,
   pitchY,
   size = "compact",
+  dense = false,
   onClick,
 }: PitchPlayerNodeProps) {
   const [hasImgError, setHasImgError] = useState(false);
@@ -49,7 +51,7 @@ export function PitchPlayerNode({
   const displayName = getPlayerLastName(starter.name);
   const showPhoto = Boolean(starter.photoUrl && areOfficialAssetsEnabled() && !hasImgError);
 
-  const isComfortable = size === "normal";
+  const isComfortable = size === "normal" && !dense;
 
   return (
     <div
@@ -103,9 +105,13 @@ export function PitchPlayerNode({
 
       {/* 3. Tarjeta inferior con tinte del color del equipo, dorsal antes del nombre */}
       <div
-        className={`mt-1 flex items-center justify-center rounded-md px-1.5 py-0.5 ${
-          isComfortable ? "text-[9px] max-w-[70px]" : "text-[8px] max-w-[56px]"
-        } sm:text-[10px] sm:max-w-[84px] md:text-[11px] md:max-w-[96px] border shadow-2xs backdrop-blur-xs truncate transition-colors group-hover:shadow-xs`}
+        className={`mt-1 flex items-center justify-center rounded-md ${
+          dense
+            ? "px-1 py-0.5 text-[8px] max-w-[48px]"
+            : isComfortable
+            ? "px-1.5 py-0.5 text-[9px] max-w-[70px]"
+            : "px-1.5 py-0.5 text-[8px] max-w-[56px]"
+        } sm:px-1.5 sm:text-[10px] sm:max-w-[84px] md:text-[11px] md:max-w-[96px] border shadow-2xs backdrop-blur-xs truncate transition-colors group-hover:shadow-xs`}
         style={{
           backgroundColor: hexToRgba(teamColor, 0.12),
           borderColor: hexToRgba(teamColor, 0.45),

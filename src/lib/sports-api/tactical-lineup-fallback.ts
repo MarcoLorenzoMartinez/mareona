@@ -14,12 +14,46 @@ const Y_ATT_MIDFIELDERS = 0.68;
 const Y_STRIKERS = 0.88;
 
 /**
- * Generates horizontal X positions (0 = right flank, 1 = left flank) for a row of N players.
+ * Generates normalized lateral X positions for a row of N players ordered left-to-right.
+ * Pitch coordinate convention maps x ~ 0.88..0.96 to left flank and x ~ 0.04..0.12 to right flank.
  */
 function getRowXPositions(count: number): number[] {
   if (count <= 1) return [0.5];
-  const step = 0.76 / (count - 1);
-  return Array.from({ length: count }, (_, i) => +(0.12 + i * step).toFixed(3));
+  const minX = count >= 5 ? 0.04 : 0.12;
+  const maxX = count >= 5 ? 0.96 : 0.88;
+  const step = (maxX - minX) / (count - 1);
+  return Array.from({ length: count }, (_, i) => +(maxX - i * step).toFixed(3));
+}
+
+/**
+ * Computes a stable ordering score for outfield starters so fallback formations place
+ * defenders before midfielders (DM -> CM/wide -> AM) before forwards, preserving lateral order.
+ */
+function getOutfieldOrderRank(player: DomainLineupPlayer): number {
+  const posBase =
+    player.position === "defender"
+      ? 200
+      : player.position === "midfielder"
+      ? 300
+      : 400;
+
+  const sub = (player.subposition ?? "").toUpperCase();
+  if (player.position === "defender") {
+    if (sub === "LI") return 210;
+    if (sub === "LD") return 250;
+    return 230;
+  }
+  if (player.position === "midfielder") {
+    if (sub === "MCD") return 315;
+    if (sub === "MI") return 340;
+    if (sub === "MC") return 350;
+    if (sub === "MD") return 360;
+    if (sub === "MP" || sub === "MCO") return 385;
+    return 350;
+  }
+  if (sub === "EI") return 410;
+  if (sub === "ED") return 450;
+  return posBase + 30;
 }
 
 /**
@@ -67,9 +101,13 @@ export function generateFallbackTacticalLineup(
     rows.forEach((_, idx) => rowYCoordinates.push(+(minY + idx * step).toFixed(3)));
   }
 
-  // Separate GK and field players
+  // Separate GK and field players, ensuring position-tier ordering even on legacy cached lineups
   const gk = starters.find((p) => p.position === "goalkeeper") ?? starters[0];
-  const fieldPlayers = starters.filter((p) => p.id !== gk.id);
+  const fieldPlayers = starters
+    .filter((p) => p.id !== gk.id)
+    .map((player, index) => ({ player, index, rank: getOutfieldOrderRank(player) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((item) => item.player);
 
   const tacticalStarters: DomainTacticalStarter[] = [
     {
