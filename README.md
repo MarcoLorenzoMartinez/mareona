@@ -56,7 +56,7 @@ Se incluyen diferentes formas de visualización de la clasificación:
 
 #### Estadísticas (`/temporada/estadisticas`)
 Se muestran estadísticas colectivas detalladas de la temporada del equipo. Cada estadística tiene asignada la posición actual del equipo respecto a los demás equipos de la liga para esa estadística en concreto. Se incluye en esas posiciones una paleta de colores que varía para mostrar de forma visual si el equipo está en la parte alta, media o baja de la clasificación para esa estadística.
-También se muestran estadísticas más visuales, como mapas de las posiciones que ocupa el equipo en el campo, dónde se producen más pases, por dónde se ataca más, y la ubicación de los disparos que terminaron en gol.
+También se muestran estadísticas visuales (cuando las fuentes abiertas proporcionan datos espaciales), como mapas de las posiciones que ocupa el equipo en el campo, dónde se producen más pases, por dónde se ataca más y la ubicación de los disparos que terminaron en gol.
 El objetivo de esta sección es ofrecer a los aficionados una visión completa y comprensible del rendimiento del equipo y de sus jugadores, permitiendo un análisis profundo de la temporada al alcance de todos los públicos.
 
 <div align="center">
@@ -66,7 +66,7 @@ El objetivo de esta sección es ofrecer a los aficionados una visión completa y
 </div>
 
 #### Plantilla (`/temporada/plantilla` y `/temporada/plantilla/[id]`)
-Lista de todos los jugadores de la plantilla. Cada jugador tiene su propia ficha de detalle con información completa sobre el mismo, incluyendo datos básicos de su perfil y estadísticas detalladas de la temporada, que complementan la información de la sección de estadísticas, proporcionando datos de los rendimientos individuales de cada jugador.
+Lista de todos los jugadores de la plantilla. Cada jugador tiene su propia ficha de detalle con información completa sobre el mismo, incluyendo datos básicos de su perfil, estadísticas detalladas de la temporada e historial de partidos disputados con filtro por competición (Liga y Copa del Rey) y modal interactivo de métricas por encuentro, proporcionando una visión completa del rendimiento individual de cada jugador.
 
 #### Mi Once (`/temporada/pizarra`)
 Pizarra táctica interactiva que permite a los aficionados confeccionar su propio once inicial, con varios sistemas de juego predefinidos, pero dando total libertad al usuario para colocar y mover a los jugadores en el campo. Incluye a todos los jugadores del primer equipo, y también a otros jugadores del Sporting Atlético y del Juvenil División de Honor. Permite descargar en el dispositivo como una imagen el once creado, y también compartirlo en las secciones sociales de la aplicación (Social o Grada del siguiente partido), para que otros aficionados puedan ver y comentar el once creado por el usuario.
@@ -219,7 +219,7 @@ Para garantizar una comunidad sana y un funcionamiento técnico fiable, la plata
 ### Calidad del Software, Seguridad y Verificación
 - **Arquitectura modular y tipado estricto:** Separación limpia entre presentación, casos de uso y dominio, con validación de esquemas en el borde mediante Zod y ausencia total de tipos `any`.
 - **Seguridad defensiva y RGPD:** Políticas *Row Level Security* (RLS) activas en todas las tablas de PostgreSQL, cabeceras HTTP de seguridad estrictas (CSP, HSTS), limitación de tasa de peticiones (*rate limiting*) en servidor y custodia segura de comunicaciones.
-- **Suite de pruebas multinivel (641 tests automatizados en 146 suites):** Verificación continua que abarca pruebas unitarias de dominio, pruebas de integración de Server Actions, auditorías estáticas de reglas de arquitectura, tests matemáticos de contraste WCAG, pruebas de concurrencia/carga y pruebas de extremo a extremo (E2E) con Playwright.
+- **Suite de pruebas multinivel (725 tests automatizados en 159 suites):** Verificación continua que abarca pruebas unitarias de dominio, pruebas de integración de Server Actions, auditorías estáticas de reglas de arquitectura, tests matemáticos de contraste WCAG, pruebas de concurrencia/carga y pruebas de extremo a extremo (E2E) con Playwright.
 
 ---
 
@@ -233,7 +233,7 @@ Para garantizar una comunidad sana y un funcionamiento técnico fiable, la plata
 | **Autenticación** | Supabase Auth (`@supabase/ssr`) | Credenciales y Google OAuth 2.0 gestionados en servidor |
 | **Estilos y UI** | Tailwind CSS 4 & Lucide React | Sistema de diseño accesible propio basado en tokens corporativos e iconografía funcional |
 | **Validación** | Zod 4 | Validación de esquemas y contratos de datos en el borde de entrada |
-| **Datos Deportivos** | ESPN API, FotMob, API-Football & BDFutbol | Ingesta multifuente con caché en servidor y archivo histórico compilado |
+| **Datos Deportivos** | ESPN API, 365Scores, FotMob, API-Football & BDFutbol | Ingesta multifuente con caché en servidor y archivo histórico compilado |
 | **Moderación IA** | Groq API (`Llama 3.1 8B`) | Análisis contextual de baja latencia sobre publicaciones comunitarias |
 | **Testing y QA** | Node Test Runner, Playwright & Lighthouse | Tests unitarios, integración, arquitectura, accesibilidad, carga y E2E |
 | **Despliegue** | Vercel | Infraestructura cloud edge con despliegue continuo (CI/CD) |

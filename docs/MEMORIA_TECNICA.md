@@ -156,7 +156,7 @@ Como limitación, el plan gratuito acota el número de conexiones simultáneas, 
 
 Se valoró alojar la aplicación en un servidor virtual privado (VPS) con Docker o en Vercel. Se eligió Vercel por su integración directa con Next.js 16, el despliegue continuo automático desde GitHub y la gestión sin mantenimiento de certificados TLS y cabeceras HTTP desde `next.config.ts`, todo dentro del plan gratuito.
 
-El compromiso de este modelo es que las funciones de servidor tienen límites de tiempo de ejecución y transferencia mensual en la capa gratuita. Para no superarlos en días de partido, las respuestas de datos deportivos se almacenan en caché y las páginas estáticas o históricas se sirven desde datos compilados.
+El compromiso de este modelo es que las funciones de servidor tienen límites de tiempo de ejecución, transformación de imágenes y transferencia mensual en la capa gratuita. Para no superarlos en días de partido, las respuestas de datos deportivos se almacenan en caché, se desactiva la transformación remota de `next/image` (`images.unoptimized: true`) para evitar errores HTTP 402 en el plan Hobby y las páginas estáticas o históricas se sirven desde datos compilados.
 
 ### 1.4.4 Fuentes de Datos Deportivos
 
@@ -164,8 +164,9 @@ Se estudió contratar un único proveedor comercial de datos deportivos (Opta, S
 
 Ninguna fuente gratuita cubre por sí sola todas las necesidades del proyecto: suelen imponer cuotas diarias bajas (por ejemplo, 100 peticiones al día en API-Football) y no ofrecen simultáneamente estadísticas avanzadas como mapas de disparos o *momentum* junto con un siglo de historia del club. Por ello se combinan:
 
-- ESPN API para resultados, clasificación en vivo y plantilla actual.
-- Un parser sobre FotMob para datos detallados de partido, mapas de disparos, *momentum* y estadísticas avanzadas de temporada.
+- ESPN API para resultados, calendario de LaLiga Hypermotion y Copa del Rey, clasificación en vivo, detalle base de partidos y plantilla actual.
+- 365Scores como fuente de enriquecimiento táctico (`yardFormation`), fotos de jugadores rivales, escudos de respaldo, estadísticas unificadas de Liga por futbolista e historial y detalle de partidos en las fichas individuales.
+- Feeds abiertos de FotMob para métricas colectivas e individuales de temporada y parsers de estadísticas avanzadas de partido (*shotmap* y *momentum*) cuando los datos están disponibles.
 - API-Football como respaldo cuando alguna consulta principal no está disponible.
 - Un conjunto de ficheros JSON propios compilados en `src/data/historical` para el archivo histórico desde los orígenes del club.
 
@@ -285,7 +286,7 @@ Los requisitos no funcionales fijan las restricciones técnicas y de calidad que
 - **Seguridad en base de datos y borde:** *Row Level Security* (RLS) activada en todas las tablas, validación con Zod en toda entrada externa, cabeceras de seguridad HTTP (`CSP`, `X-Frame-Options`, `Referrer-Policy`) y límite de peticiones en rutas sensibles.
 - **Privacidad y cumplimiento legal:** eliminación efectiva de cuenta y datos personales bajo demanda, custodia legal de mensajes denunciados y páginas de aviso legal, privacidad, cookies y términos accesibles sin registro.
 - **Veracidad de datos:** prohibición de mostrar datos deportivos simulados o de relleno cuando falte información en las fuentes externas; la interfaz debe indicar la ausencia de forma explícita.
-- **Rendimiento y cobertura móvil:** carga inicial ligera mediante Server Components en las rutas de datos y tiempo de espera acotado (3 segundos) en el Service Worker para no bloquear la navegación con mala cobertura en el estadio.
+- **Rendimiento y cobertura móvil:** carga inicial ligera mediante Server Components en las rutas de datos y tiempos de espera acotados en el Service Worker (6 segundos en navegación offline y 15 segundos de respaldo en portada) para no bloquear la navegación con mala cobertura en el estadio.
 
 ## 2.4 Casos de Uso
 
@@ -382,7 +383,7 @@ flowchart TD
 
 ### 2.5.1 Datos Deportivos
 
-Centraliza la comunicación con las fuentes externas (ESPN, FotMob y API-Football), valida los datos entrantes con Zod, normaliza los nombres de equipos a la forma canónica `"Real Sporting"` y gestiona la caché en memoria y en PostgreSQL (`external_api_cache`). Expone funciones tipadas de solo servidor para los subsistemas de Temporada, Juegos y Administración.
+Centraliza la comunicación con las fuentes externas (ESPN, 365Scores, FotMob y API-Football), valida los datos entrantes con Zod, normaliza los nombres de equipos a la forma canónica `"Real Sporting"` y gestiona la caché en memoria y en PostgreSQL (`external_api_cache`). Expone funciones tipadas de solo servidor para los subsistemas de Temporada, Juegos y Administración.
 
 ### 2.5.2 Temporada
 
@@ -448,9 +449,10 @@ flowchart LR
     Jue --> JueMas["/juegos/mas-o-menos"]
 
     Root --> Perf["/perfil"]
+    Root --> AuthReset["/auth/reset-password"]
     Root --> Inst["/instalar"]
     Root --> Off["/offline"]
-    Root --> Leg["/aviso-legal · /privacidad · /cookies · /terminos"]
+    Root --> Leg["/acerca-de · /aviso-legal · /privacidad · /cookies · /terminos"]
     Root -. "Solo staff (/admin)" .-> Adm["/admin"]
     Adm --> AdmUsr["/admin/usuarios"]
     Adm --> AdmMod["/admin/moderacion"]
@@ -477,7 +479,7 @@ flowchart LR
     Nav["Navegador / PWA\n(React 19, Service Worker, localStorage)"]
     Next["Servidor Next.js en Vercel\n(Proxy de sesión, RSC, Server Actions, caché L1)"]
     Supa["Supabase Cloud\n(PostgreSQL + RLS, Auth, Realtime, Storage)"]
-    Ext["Servicios externos\n(ESPN, FotMob, API-Football, Groq, Google)"]
+    Ext["Servicios externos\n(ESPN, 365Scores, FotMob, API-Football, Groq, Google)"]
 
     Nav <-->|"HTTPS (HTML, RSC, Server Actions)"| Next
     Nav <-->|"WebSocket (Realtime) / OAuth"| Supa
@@ -542,7 +544,7 @@ flowchart TB
 
 La aplicación se despliega en Vercel a partir del repositorio Git, separando las variables de entorno públicas (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SHOW_OFFICIAL_ASSETS`, `NEXT_PUBLIC_ENABLE_LOCAL_TELEMETRY`) de las credenciales y secretos que solo existen en el servidor (`SUPABASE_SERVICE_ROLE_KEY`, `SPORTS_API_KEY`, `SPORTS_API_BASE_URL`, `GROQ_API_KEY`, `GROQ_MODEL`, `CRON_SECRET`), integrando `@vercel/analytics` para métricas básicas de tráfico en producción.
 
-Las cabeceras HTTP de seguridad y el control de caché del Service Worker (`no-cache, no-store, must-revalidate` en `/sw.js` para que las actualizaciones lleguen de inmediato a las aplicaciones instaladas) se configuran en `next.config.ts`. Los avatares de usuario se almacenan comprimidos en el bucket `avatars` de Supabase Storage. La Ilustración 13 resume la topología de despliegue.
+Las cabeceras HTTP de seguridad, el control de caché del Service Worker (`no-cache, no-store, must-revalidate` en `/sw.js` para que las actualizaciones lleguen de inmediato a las aplicaciones instaladas) y la política de imágenes (`images.unoptimized: true` con `remotePatterns` explícitos para evitar límites 402 del plan Hobby de Vercel) se configuran en `next.config.ts`. Los avatares de usuario se almacenan comprimidos en el bucket `avatars` de Supabase Storage. La Ilustración 13 resume la topología de despliegue.
 
 ```mermaid
 flowchart LR
@@ -566,7 +568,7 @@ flowchart LR
 
     subgraph ThirdParty["Servicios externos"]
         Google["Google Identity Services"]
-        Sports["ESPN / FotMob / API-Football"]
+        Sports["ESPN / 365Scores / FotMob / API-Football"]
         Groq["Groq (Llama 3.1 8B)"]
     end
 
@@ -761,7 +763,7 @@ Las tablas del esquema `public` se agrupan por dominio en la Tabla 2, indicando 
 | Datos deportivos | `players` | Jugadores vinculados a un equipo con demarcación normalizada y dorsal (`1..99`). |
 | Datos deportivos | `standings` | Clasificación por competición y temporada con clave única `(competition, season, team_id)`. |
 | Datos deportivos | `external_api_cache` | Caché persistente L2 (`cache_key` PK, `payload JSONB`, `fetched_at`, `expires_at`). |
-| Social y moderación | `posts` | Publicaciones del muro y de La Grada (`match_id` opcional), respuestas (`parent_id`), `body` hasta 4.000 caracteres, `moderation_status` y `deleted_at`. |
+| Social y moderación | `posts`, `post_likes` | Publicaciones del muro y de La Grada (`match_id` opcional), respuestas (`parent_id`), `body` hasta 4.000 caracteres, `moderation_status`, `deleted_at` y registro de «me gusta» únicos por `(post_id, user_id)`. |
 | Social y moderación | `polls`, `poll_options`, `poll_votes` | Encuestas adjuntas 1:1 a un post; restricción `UNIQUE (poll_id, user_id)` para impedir votos duplicados. |
 | Social y moderación | `friendships` | Relaciones entre usuarios (`pending`, `accepted`, `declined`) con comprobación `requester_id <> addressee_id`. |
 | Social y moderación | `conversations`, `conversation_members`, `messages` | Mensajería directa 1:1 identificada por `direct_key` canónica; `messages` usa borrado lógico (`deleted_at`) y `REPLICA IDENTITY FULL` para Realtime. |
@@ -842,9 +844,9 @@ Toda la estructura de la base de datos se define en `supabase/migrations/` media
 
 ### 3.3.1 Datos Deportivos
 
-El subsistema `src/lib/sports-api/` centraliza todas las lecturas a fuentes deportivas externas (ESPN, FotMob y API-Football como respaldo) y entrega modelos de dominio tipados al resto de la aplicación.
+El subsistema `src/lib/sports-api/` centraliza todas las lecturas a fuentes deportivas externas (ESPN, 365Scores, feeds abiertos de FotMob y API-Football como respaldo) y entrega modelos de dominio tipados al resto de la aplicación.
 
-Para evitar agotar las cuotas de las APIs gratuitas en días de partido y mantener tiempos de respuesta bajos, las peticiones atraviesan una caché de dos niveles (`cache.ts` y `client.ts`) como muestra la Ilustración 17:
+Para evitar agotar las cuotas de las APIs gratuitas en días de partido y mantener tiempos de respuesta bajos, las peticiones atraviesan una caché de dos niveles (`cache.ts` y `client.ts`) consultando L2 mediante el cliente público sin sesión (`src/lib/supabase/public.ts`), como muestra la Ilustración 17:
 
 ```mermaid
 sequenceDiagram
@@ -852,7 +854,7 @@ sequenceDiagram
     participant RSC as Server Component
     participant L1 as Caché L1 (RAM + inFlightRequests)
     participant L2 as Caché L2 (Supabase external_api_cache)
-    participant API as ESPN / FotMob
+    participant API as ESPN / 365Scores / FotMob
     participant Norm as Validación Zod y normalizeTeamName
 
     RSC->>L1: Solicita clasificación o ficha de partido
@@ -879,18 +881,18 @@ sequenceDiagram
 Tres decisiones rigen este subsistema:
 
 - **Deduplicación en vuelo (`inFlightRequests`):** si varios usuarios solicitan la misma vista en el mismo segundo tras un gol, un mapa de promesas en memoria agrupa todas las solicitudes en una sola llamada HTTP saliente y reparte el resultado.
-- **Caducidad variable (`resolveMatchDetailTtlMs`):** los encuentros en directo o en la hora previa al saque inicial usan un TTL de 30 a 60 segundos; la clasificación se cachea 1 hora; el calendario y las plantillas, entre 12 y 24 horas; y los partidos finalizados mantienen una caché larga al no cambiar sus datos.
-- **Normalización y veracidad:** `normalizeTeamName` convierte en el borde variantes externas como `"Sporting Gijón"` o `"Sporting de Gijón"` en el nombre canónico `"Real Sporting"` antes de llegar a la interfaz. El cruce de jugadores entre ESPN y FotMob combina normalización Unicode NFD, dorsal y apellidos. Si una fuente no responde o carece de datos, la aplicación informa de la ausencia sin mostrar datos inventados.
+- **Caducidad variable y respaldo *stale* (`resolveMatchDetailTtlMs` y `getCachedSnapshot`):** los encuentros en directo o en los 30 minutos previos al saque inicial usan un TTL de 15 segundos (`TTL_LIVE_MATCH_MS`); la clasificación se cachea 1 hora; el calendario y los partidos finalizados, 12 horas; y las plantillas, 24 horas. Si un proveedor externo falla temporalmente, `getCachedSnapshot` permite reutilizar el último dato válido almacenado en L2 en lugar de dejar la vista vacía.
+- **Normalización y veracidad:** `normalizeTeamName` convierte en el borde variantes externas como `"Sporting Gijón"` o `"Sporting de Gijón"` en el nombre canónico `"Real Sporting"` antes de llegar a la interfaz. El cruce de jugadores entre ESPN, 365Scores y FotMob combina normalización Unicode NFD, variantes de apodos, dorsal y apellidos. Si una fuente no responde o carece de datos, la aplicación informa de la ausencia sin mostrar datos inventados.
 
 ### 3.3.2 Temporada
 
-El subsistema de Temporada construye las vistas `/temporada/*` e Inicio. En la ficha de partido (`/temporada/partidos/[id]`) integra datos de múltiples procedencias en un mismo esquema de componentes (Ilustración 18): calendario y marcador base desde ESPN, coordenadas tácticas 2D, estadísticas avanzadas comparadas, mapa de disparos (*shotmap*) y *momentum* minuto a minuto desde FotMob, y el hilo comunitario de *La Grada* junto a la votación del MVP desde Supabase. Durante partidos en directo, el cliente actualiza la información mediante polling controlado.
+El subsistema de Temporada construye las vistas `/temporada/*` e Inicio. En la ficha de partido (`/temporada/partidos/[id]`) integra datos de múltiples procedencias en un mismo esquema de componentes (Ilustración 18): calendario, marcador, eventos y estadísticas base desde ESPN; posicionamiento táctico en campo (`yardFormation`), fotos de rivales, escudos de respaldo y estadísticas individuales por partido desde 365Scores (junto con parsers de *shotmap* y *momentum* de FotMob cuando están disponibles); y el hilo comunitario de *La Grada* junto a la votación del MVP desde Supabase. Durante partidos en directo, el cliente actualiza la información mediante polling controlado (`use-live-fixture-poll.ts`).
 
 ```mermaid
 flowchart TB
     Match["Ficha de partido (/temporada/partidos/[id])"]
-    ESPN["ESPN API (caché L1/L2)"] -->|"Marcador, estado, cronología base"| Match
-    FotMob["FotMob Parser (caché L1/L2)"] -->|"Alineaciones 2D, shotmap, momentum, estadísticas"| Match
+    ESPN["ESPN API (caché L1/L2)"] -->|"Marcador, estado, cronología y estadísticas base"| Match
+    S365["365Scores / FotMob (caché L1/L2)"] -->|"Alineaciones 2D, fotos rivales, stats jugador, shotmap/momentum"| Match
     Supa["Supabase (PostgreSQL + RLS)"] -->|"La Grada (hilos) y votos al MVP"| Match
 ```
 
@@ -1078,7 +1080,7 @@ Un dato deportivo nunca llega en bruto a la interfaz: atraviesa el conector de o
 
 ```mermaid
 flowchart LR
-    Ext["API externa (ESPN / FotMob)"] -->|"JSON"| Val["Validación Zod"]
+    Ext["API externa (ESPN / 365Scores / FotMob)"] -->|"JSON"| Val["Validación Zod"]
     Val --> Norm["normalizeTeamName -> Real Sporting"]
     Norm --> L2["Caché L2 (Supabase)"]
     Norm --> L1["Caché L1 (RAM)"]
@@ -1354,11 +1356,11 @@ Todo el código generado, las migraciones SQL, las políticas RLS y la lógica d
 
 ## 5.1 Estrategia de Pruebas
 
-La verificación del sistema se organiza en seis niveles automatizados ejecutados mediante el corredor nativo de Node.js (`node --test`) [14] y Playwright. La suite de Node agrupa **105 archivos** (**146 suites** y **641 tests**) que se ejecutan en unos segundos, complementados por **5 suites extremo a extremo** en navegador Chromium y un script de auditoría Lighthouse [15]. En la Ilustración 35 se muestra la pirámide de pruebas y en la Tabla 9 los comandos disponibles en `package.json`.
+La verificación del sistema se organiza en seis niveles automatizados ejecutados mediante el corredor nativo de Node.js (`node --test`) [14] y Playwright. La suite de Node agrupa **113 archivos** (**159 suites** y **725 tests**) que se ejecutan en unos segundos, complementados por **5 suites extremo a extremo** en navegador Chromium y un script de auditoría Lighthouse [15]. En la Ilustración 35 se muestra la pirámide de pruebas y en la Tabla 9 los comandos disponibles en `package.json`.
 
 ```mermaid
 flowchart BT
-    L1["Base: Unitarias (99 archivos en tests/unit/)\nMotores de juegos, parsers deportivos, Porra, códec táctico, esquemas Zod"]
+    L1["Base: Unitarias (107 archivos en tests/unit/)\nMotores de juegos, parsers deportivos, Porra, códec táctico, esquemas Zod"]
     L2["Integración (2 archivos en tests/integration/)\nServer Actions sociales, encuestas, comentarios y votos al MVP"]
     L3["Código y arquitectura (1 archivo en tests/code/)\nReglas estáticas sobre src/: sin font-mono, sin @ts-ignore, cabeceras OWASP"]
     L4["Accesibilidad (2 archivos en tests/a11y/)\nContraste WCAG 2.2 AA sobre globals.css y estándares ARIA en modales"]
@@ -1372,7 +1374,7 @@ flowchart BT
 
 | Comando | Alcance |
 | :--- | :--- |
-| `npm run test:unit` | Ejecuta los 99 archivos de pruebas unitarias de dominio. |
+| `npm run test:unit` | Ejecuta los 107 archivos de pruebas unitarias de dominio. |
 | `npm run test:integration` | Ejecuta las pruebas de Server Actions sociales y de *La Grada*. |
 | `npm run test:a11y` | Verifica contraste WCAG 2.2 AA y atributos ARIA en modales. |
 | `npm run test:code` | Comprueba reglas de arquitectura, seguridad y limpieza sobre `src/`. |
@@ -1385,11 +1387,11 @@ flowchart BT
 
 ## 5.2 Pruebas Unitarias
 
-Las 99 suites de archivos en `tests/unit/` validan la lógica pura de dominio aislada de la red y de React:
+Las 107 suites de archivos en `tests/unit/` validan la lógica pura de dominio aislada de la red y de React:
 
 - **Motores de juego:** evaluación en dos pasadas de *Wordle* (`wordle-engine.test.ts`), ausencia de repeticiones en la permutación diaria Mulberry32 + Fisher-Yates (`daily-permutation.test.ts`, `wordle-words.test.ts`), cálculo de fechas en `Europe/Madrid` (`game-daily-date.test.ts`), comparación de atributos en *¿Quién es?* y *¿Más o Menos?*, y liquidación de puntos y cortes horarios en *La Porra* (`porra-engine.test.ts`, `porra-cutoff.test.ts`).
 - **Coleccionismo:** probabilidades y garantías por tipo de sobre en `card-packs.test.ts`, paginación del álbum y sincronización de partidos disputados en `cards-match-sync.test.ts`.
-- **Datos deportivos y pizarra:** parsers de ESPN y FotMob, resolución de jugadores por nombre y dorsal (`fotmob-player-resolver.test.ts`), normalización del club, transiciones entre sistemas tácticos (`formation-transition.test.ts`) y códec de alineaciones compartidas.
+- **Datos deportivos y pizarra:** parsers de ESPN, 365Scores y FotMob (`scores365-lineups.test.ts`, `scores365-player-stats.test.ts`, `team-crests.test.ts`), resolución de jugadores por nombre, apodo y dorsal (`fotmob-player-resolver.test.ts`), normalización del club, transiciones entre sistemas tácticos (`formation-transition.test.ts`) y códec de alineaciones compartidas.
 - **Seguridad, privacidad y offline:** esquemas Zod de autenticación, mensajería, encuestas y administración, borrado de cuenta (`account-deletion.test.ts`), moderación con IA (`moderation-ai.test.ts`), cola sin conexión (`offline-sync.test.ts`) y telemetría.
 
 Por ejemplo, la suite `wordle-words.test.ts` comprueba que el catálogo contiene más de 100 palabras históricas del club, que el algoritmo no repite ninguna palabra dentro de un ciclo completo de longitud $N$, y que la validación acepta nombres con `ñ` mientras rechaza cadenas aleatorias o de longitud incorrecta.
@@ -1507,7 +1509,7 @@ Presenta la tabla de LaLiga Hypermotion con filtros de ámbito (*General*, *En C
 
 ### 6.3.3 Estadísticas
 
-Muestra las métricas colectivas del Real Sporting en la temporada junto con su puesto respecto al resto de equipos de la liga en cada apartado (Ilustración 40). Se acompaña de mapas tácticos que indican las zonas de mayor presencia en el campo, distribución de pases, bandas de ataque y ubicación de los disparos que terminaron en gol.
+Muestra las métricas colectivas del Real Sporting en la temporada junto con su puesto respecto al resto de equipos de la liga en cada apartado, además de la comparativa en casa y a domicilio (con asistencia media en El Molinón) y el guion de partidos (Ilustración 40). Cuando las fuentes abiertas disponen de datos espaciales, se acompaña también de mapas tácticos que indican las zonas de mayor presencia en el campo, distribución de pases, bandas de ataque y ubicación de los disparos que terminaron en gol.
 
 ![Estadísticas colectivas y mapas tácticos](screenshots/manual-temporada-estadisticas.png)
 
@@ -1515,7 +1517,7 @@ Muestra las métricas colectivas del Real Sporting en la temporada junto con su 
 
 ### 6.3.4 Plantilla
 
-Lista todos los futbolistas del primer equipo agrupados por demarcación (*Porteros*, *Defensas*, *Centrocampistas* y *Delanteros*) (Ilustración 41). Al pulsar sobre cualquier jugador se abre su ficha individual con sus datos de perfil y estadísticas acumuladas de la temporada.
+Lista todos los futbolistas del primer equipo agrupados por demarcación (*Porteros*, *Defensas*, *Centrocampistas* y *Delanteros*) (Ilustración 41). Al pulsar sobre cualquier jugador se abre su ficha individual con sus datos de perfil (altura en centímetros, demarcación y dorsal), estadísticas acumuladas de la temporada y su historial de partidos con filtro en píldora por competición (*Todos*, *Liga* y *Copa*) y ventana modal con el desglose estadístico de cada encuentro disputado.
 
 ![Plantilla del primer equipo](screenshots/temporada-plantilla.png)
 
@@ -1658,7 +1660,7 @@ Desde el punto de vista técnico, las decisiones de arquitectura responden a la 
 - La combinación de fuentes deportivas detrás de adaptadores de servidor con caché en dos niveles (memoria con deduplicación `inFlightRequests` y `external_api_cache` en PostgreSQL) y la compilación del archivo histórico en ficheros JSON permiten servir vistas densas sin agotar cuotas ni exponer claves externas.
 - El Service Worker propio (`public/sw.js`), con límite de espera de 6 segundos en navegación offline (15 segundos como respaldo de emergencia en portada) y cola de sincronización en `localStorage`, mantiene disponibles el archivo histórico y los juegos diarios cuando falla la cobertura en el estadio.
 - La seguridad y el cumplimiento legal recaen en la propia base de datos mediante *Row Level Security* y permisos por columna en todas las tablas, validaciones con Zod en cada Server Action, moderación automática con Groq acompañada de revisión manual, borrado completo de cuenta (`delete_current_user`) y borrado lógico con custodia en mensajería directa.
-- El diseño visual en rojo y blanco cumple WCAG 2.2 AA [1] de forma verificable (contraste comprobado sobre los tokens CSS, tablas `sr-only` para gráficos SVG y gestión de foco en modales), respaldado por una batería de 641 tests (146 suites) en Node.js y 5 suites extremo a extremo en Playwright [14].
+- El diseño visual en rojo y blanco cumple WCAG 2.2 AA [1] de forma verificable (contraste comprobado sobre los tokens CSS, tablas `sr-only` para gráficos SVG y gestión de foco en modales), respaldado por una batería de 725 tests (159 suites) en Node.js y 5 suites extremo a extremo en Playwright [14].
 
 El proyecto también deja claras sus contrapartidas. Depender de fuentes deportivas gratuitas o no oficiales obliga a mantener parsers defensivos y a mostrar avisos explícitos cuando falta un dato en lugar de recurrir a valores simulados; del mismo modo, los límites de ejecución y conexiones de los planes gratuitos exigen vigilar el tamaño de las consultas y el tiempo de vida de las cachés.
 
@@ -1714,7 +1716,7 @@ A continuación se recogen los estándares técnicos, marcos normativos y docume
 
 [16] Groq. *GroqCloud API Documentation*. Disponible en: https://console.groq.com/docs
 
-[17] ESPN / FotMob / API-Football. *Fuentes de datos deportivos y estadísticas de competición* (utilizadas exclusivamente desde adaptadores de servidor con almacenamiento en caché).
+[17] ESPN / 365Scores / FotMob / API-Football. *Fuentes de datos deportivos y estadísticas de competición* (utilizadas exclusivamente desde adaptadores de servidor con almacenamiento en caché).
 
 ---
 

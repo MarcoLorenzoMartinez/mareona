@@ -13,33 +13,35 @@
 
 ### 1.2. Funcionalidades principales
 
-La aplicación contará con cuatro áreas verticales de primer nivel en la navegación principal.
+La aplicación se articula en cinco entradas principales de navegación: **Inicio (`/`)** y cuatro áreas verticales especializadas.
 
 #### Temporada (`/temporada`)
 
-- **Partidos:** calendario, próximo encuentro, alineaciones probables, marcador en vivo y cronología básica.
-- **Clasificación:** tabla clasificatoria actualizada.
-- **Datos:** estadísticas de la temporada en curso.
-- **Jugadores:** plantilla actual y fichas individuales.
+- **Partidos:** calendario de LaLiga Hypermotion y Copa del Rey, próximo encuentro, alineaciones tácticas sobre el césped, marcador en vivo, cronología, estadísticas comparadas y *La Grada* con votación al MVP.
+- **Clasificación:** tabla clasificatoria actualizada con vistas de tabla tradicional, distancia real por puntos y evolución por jornada.
+- **Estadísticas:** métricas colectivas de la temporada con posición en liga, splits casa/fuera y mapas tácticos cuando existen datos espaciales.
+- **Plantilla:** plantilla actual y fichas individuales con estadísticas de temporada e historial de partidos por competición (Liga/Copa).
+- **Mi Once (`/temporada/pizarra`):** pizarra táctica interactiva para confeccionar, exportar y compartir alineaciones.
 
 #### Histórico (`/historico`)
 
-- Temporadas pasadas.
-- Datos históricos: archivo y estadísticas del club.
-- Efemérides.
+- **Trayectoria:** evolución histórica temporada a temporada con clasificaciones, partidos y plantillas pasadas.
+- **Efemérides:** acontecimientos y partidos oficiales disputados en cualquier fecha del año.
+- **Rivales:** balance histórico frente a cada club con filtros y mapas interactivos de España y del mundo.
+- **Legado:** tablas históricas de jugadores con más partidos, máximos goleadores, más temporadas y entrenadores.
 
 #### Social (`/social`)
 
-- Feed social ligero por partido.
-- Chat general abierto con formato de publicaciones y respuestas.
-- Chats privados entre usuarios.
+- Muro comunitario general y filtrado por amigos, con hilos de respuestas, encuestas y alineaciones compartidas.
+- *La Grada* integrada en cada ficha de partido.
+- Red de amistades, mensajería directa privada 1:1, bloqueos, reportes y moderación asistida por IA.
 
 #### Juegos (`/juegos`)
 
-- **La Porra de El Molinón:** pronósticos, puntos y ranking.
-- **Trivias semanales.**
+- **La Porra de la Mareona:** pronósticos de resultado y goleadores, liquidación automática de puntos y ranking global/amigos.
+- **La Pregunta del Día:** trivia diario con explicación histórica y archivo de fechas pasadas.
 - **Wordle Sportinguista, ¿Quién es? y ¿Más o Menos?.**
-- **Álbum de Cromos (Memoria Rojiblanca):** apertura de sobres diarios, misiones y colección histórica.
+- **Álbum de Cromos (Memoria Rojiblanca):** apertura de sobres diarios, misiones, reciclaje de repetidos y colección histórica.
 - **Futura Expansión Post-Lanzamiento:** Duelos tácticos 11 vs 11 con los cromos del álbum (ver detalle en `docs/DUELOS_11VS11_SPEC.md`).
 
 **Zona horaria:** `Europe/Madrid` para todos los partidos y juegos diarios.
@@ -55,7 +57,7 @@ La aplicación contará con cuatro áreas verticales de primer nivel en la naveg
 | Backend / Base de datos | Supabase | PostgreSQL, Auth, Row Level Security (RLS) y Storage |
 | Despliegue | Vercel | CI/CD continuo desde GitHub |
 | PWA | Service Worker propio (`public/sw.js`) + Manifest Web | Instalación y funcionamiento offline compatible con Turbopack |
-| Datos deportivos | ESPN + FotMob (adaptadores en servidor con caché L1/L2) | Datos de partidos, clasificaciones y estadísticas |
+| Datos deportivos | ESPN + 365Scores + FotMob (adaptadores en servidor con caché L1/L2) | Datos de partidos, clasificaciones, alineaciones tácticas y estadísticas |
 | Validación | Zod | Validación de datos |
 | Tests unitarios e integración | Node.js Test Runner (`node --test`) | Pruebas unitarias, de integración, arquitectura, carga y a11y |
 | Tests E2E | Playwright | Pruebas de extremo a extremo |
@@ -106,9 +108,12 @@ mareona/
 │   │   │   ├── juegos/
 │   │   │   ├── perfil/
 │   │   │   ├── instalar/
-│   │   │   └── aviso-legal/, privacidad/, cookies/, terminos/
+│   │   │   ├── offline/
+│   │   │   └── acerca-de/, aviso-legal/, privacidad/, cookies/, terminos/
 │   │   ├── admin/
-│   │   ├── auth/callback/
+│   │   ├── auth/
+│   │   │   ├── callback/
+│   │   │   └── reset-password/
 │   │   ├── api/
 │   │   │   ├── client-errors/
 │   │   │   ├── cron/settle-porra/
@@ -128,7 +133,8 @@ mareona/
 │   ├── lib/
 │   │   ├── supabase/
 │   │   ├── sports-api/
-│   │   ├── admin/, auth/, cards/, games/, historical/, porra/, social/
+│   │   ├── admin/, auth/, cards/, games/, historical/, lineup-builder/, match-community/, porra/, pwa/, security/, social/, telemetry/
+│   │   ├── higher-lower/, trivia/, who-are-ya/, wordle/
 │   │   └── utils.ts
 │   ├── types/
 │   │   ├── database.types.ts
@@ -191,17 +197,17 @@ caché          ↓
 
 | Tipo de dato | Tiempo de vida (TTL) |
 |---|---|
-| Calendario | 12–24 horas |
-| Datos en directo | 30–60 segundos, únicamente durante la ventana del partido |
+| Calendario y partidos finalizados | 12 horas |
+| Datos en directo y ventana previa (30 min) | 15 segundos (`TTL_LIVE_MATCH_MS`) |
 | Clasificación | 1 hora |
-| Jugadores | 24 horas–7 días |
+| Jugadores / plantilla | 24 horas |
 
 #### Control del consumo de API
 
-- Las peticiones pasan por caché en dos niveles (`inFlightRequests` en memoria y `external_api_cache` en Supabase) con TTL variable por tipo de dato.
+- Las peticiones pasan por caché en dos niveles (`inFlightRequests` en memoria y `external_api_cache` en Supabase leída vía cliente público `src/lib/supabase/public.ts`), con TTL variable por tipo de dato y respaldo *stale* (`getCachedSnapshot`) cuando una fuente falla temporalmente.
 - La liquidación pendiente de *La Porra* cuenta con ejecución automática bajo demanda y cron diario de respaldo protegido con `CRON_SECRET` (`/api/cron/settle-porra`).
 - Ninguna solicitud del navegador llama directamente a las APIs deportivas externas; todo acceso ocurre en servidor.
-- Durante partidos en directo, el cliente refresca con *polling* acotado (`use-live-matches-poll.ts`) con corte automático al perder foco o finalizar el encuentro.
+- Durante partidos en directo, el cliente refresca con *polling* acotado (`use-live-fixture-poll.ts` / `live-poll.ts`) con corte automático al perder foco o finalizar el encuentro.
 
 ---
 
