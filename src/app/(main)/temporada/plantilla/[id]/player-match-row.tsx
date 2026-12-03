@@ -26,21 +26,16 @@ export function PlayerMatchRow({ match: m, onSelect }: PlayerMatchRowProps) {
       ? `https://images.fotmob.com/image_resources/logo/teamlogo/${m.opponentTeamId}.png`
       : null);
 
-  const isCopa = m.competition === "Copa del Rey";
-  const rowSurfaceClass = isCopa
-    ? m.playedInMatch
-      ? "bg-neutral-100/75 hover:bg-neutral-100 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
-      : "bg-neutral-100/60 opacity-60 cursor-default"
-    : m.playedInMatch
-    ? "hover:bg-neutral-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
-    : "opacity-60 cursor-default";
-
   return (
     <button
       type="button"
       disabled={!m.playedInMatch}
       onClick={() => onSelect(m)}
-      className={`flex items-center justify-between py-3 px-2 rounded-xl text-left transition-colors ${rowSurfaceClass}`}
+      className={`flex items-center justify-between py-3 px-2 rounded-xl text-left transition-colors ${
+        m.playedInMatch
+          ? "hover:bg-neutral-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
+          : "opacity-60 cursor-default"
+      }`}
     >
       {/* 1. Fecha, Resultado (V/E/D), Rival con Escudo y Condición */}
       <div className="flex items-center gap-3 min-w-0">
@@ -74,7 +69,6 @@ export function PlayerMatchRow({ match: m, onSelect }: PlayerMatchRowProps) {
           <span className="text-[10px] font-semibold text-neutral-600 shrink-0">
             {m.isHome ? "(C)" : "(F)"}
           </span>
-          {isCopa && <span className="sr-only">Copa del Rey</span>}
         </div>
       </div>
 
