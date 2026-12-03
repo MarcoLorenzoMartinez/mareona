@@ -61,28 +61,50 @@ async function PlayerDetailContent({ params }: PageProps) {
     player.displayName,
     player.fullName
   );
-  const profile = fotmobId ? await fetchFotMobPlayerProfile(fotmobId) : null;
+  const profile = fotmobId
+    ? await fetchFotMobPlayerProfile(fotmobId, {
+        playerName: player.displayName,
+        shirtNumber: player.shirtNumber,
+      })
+    : null;
 
   const playedMatches = (profile?.recentMatches ?? []).filter((m) => m.playedInMatch);
-  const matchesPlayed = playedMatches.length > 0 ? playedMatches.length : player.stats.appearances;
-  const minutesPlayed = playedMatches.reduce((acc, m) => acc + m.minutesPlayed, 0);
+  const matchesPlayed =
+    profile?.summary?.matchesPlayed && profile.summary.matchesPlayed > 0
+      ? profile.summary.matchesPlayed
+      : playedMatches.length > 0
+      ? playedMatches.length
+      : player.stats.appearances;
+  const minutesPlayed =
+    profile?.summary?.minutesPlayed !== undefined
+      ? profile.summary.minutesPlayed
+      : playedMatches.reduce((acc, m) => acc + m.minutesPlayed, 0);
 
   const ratedMatches = playedMatches.filter((m) => m.rating !== null);
   const averageRating =
-    ratedMatches.length > 0
+    profile?.summary?.averageRating !== undefined
+      ? profile.summary.averageRating
+      : ratedMatches.length > 0
       ? ratedMatches.reduce((acc, m) => acc + (m.rating ?? 0), 0) / ratedMatches.length
       : null;
+
+  const hasPositions = Boolean(profile && profile.positions.allPositions.length > 0);
+  const hasHeatmap = Boolean(profile && profile.heatmap.length > 0);
 
   return (
     <div className="flex flex-col gap-8 pb-12">
       {/* 1. Cabecera Hero con foto, biometría y datos clave */}
       <PlayerProfileHero player={player} profile={profile} />
 
-      {/* 2. Visualizadores tácticos: Posiciones en el campo y Mapa de calor */}
-      {profile && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-          <PlayerPositionsPitch positions={profile.positions} />
-          <PlayerSeasonHeatmap points={profile.heatmap} />
+      {/* 2. Visualizadores tácticos: solo si hay coordenadas reales de posición o calor */}
+      {(hasPositions || hasHeatmap) && profile && (
+        <div
+          className={`grid grid-cols-1 ${
+            hasPositions && hasHeatmap ? "lg:grid-cols-2" : ""
+          } gap-6 items-start`}
+        >
+          {hasPositions && <PlayerPositionsPitch positions={profile.positions} />}
+          {hasHeatmap && <PlayerSeasonHeatmap points={profile.heatmap} />}
         </div>
       )}
 

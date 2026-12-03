@@ -1,22 +1,14 @@
 import { normalizePlayerSearchKey } from "./player-stats-matcher.ts";
+import {
+  fetchOpenSportingPlayerStatsMap,
+  findOpenPlayerIdByName,
+} from "./fotmob-open-player-stats.ts";
 
 const FOTMOB_SPORTING_ID = 9869;
 const FOTMOB_SPORTING_B_ID = 161746;
 const FOTMOB_HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
 };
-
-interface SquadMember {
-  readonly id: number;
-  readonly name: string;
-  readonly shirtNumber?: number | null;
-}
-
-interface TeamSquadResponse {
-  readonly squad?: {
-    readonly squad?: ReadonlyArray<{ readonly members?: readonly SquadMember[] }>;
-  };
-}
 
 interface SearchSuggestion {
   readonly type: string;
@@ -50,18 +42,18 @@ export const CANONICAL_FOTMOB_SPORTING_PLAYERS: Readonly<Record<string, number>>
 
 /**
  * Resolves the FotMob player ID for a Real Sporting player.
- * Uses a robust 3-tier resolution strategy:
- * 1. Canonical academy dictionary (handles nicknames like Mata and filial-registered players like Enol Prendes).
- * 2. Official first-team squad endpoint with dorsal collision disambiguation.
- * 3. Dynamic search suggestion fallback for future academy debuts.
+ * Uses a 3-tier resolution strategy over open endpoints (`200 OK`):
+ * 1. Canonical academy dictionary (handles nicknames like Mata and filial-registered players).
+ * 2. Open `data.fotmob.com` seasonal player leaderboards (`mins_played`, `rating`, etc.).
+ * 3. Dynamic search suggestion fallback (`/api/data/search/suggest`).
  *
- * @param shirtNumber - Shirt number of the player.
+ * @param _shirtNumber - Shirt number of the player (retained for signature compatibility).
  * @param playerName - Display name of the player.
  * @param fullName - Optional full federative name of the player.
  * @returns FotMob player ID or null if unresolvable.
  */
 export async function resolveSportingPlayerId(
-  shirtNumber: number | null,
+  _shirtNumber: number | null,
   playerName: string,
   fullName?: string | null
 ): Promise<number | null> {
@@ -76,50 +68,18 @@ export async function resolveSportingPlayerId(
     return CANONICAL_FOTMOB_SPORTING_PLAYERS[fullKey];
   }
 
-  // Tier 2: First-team squad roster lookup
+  // Tier 2: Open `data.fotmob.com` squad seasonal records
   try {
-    const res = await fetch(`https://www.fotmob.com/api/data/teams?id=${FOTMOB_SPORTING_ID}`, {
-      headers: FOTMOB_HEADERS,
-      next: { revalidate: 3600 },
-    });
-
-    if (res.ok) {
-      const data = (await res.json()) as TeamSquadResponse;
-      const members: SquadMember[] = [];
-      for (const group of data.squad?.squad ?? []) {
-        if (group.members) members.push(...group.members);
-      }
-
-      // Check by dorsal with collision disambiguation
-      if (shirtNumber !== null) {
-        const matchingDorsal = members.filter((m) => m.shirtNumber === shirtNumber);
-        if (matchingDorsal.length === 1) {
-          return matchingDorsal[0].id;
-        }
-        if (matchingDorsal.length > 1) {
-          const byName = matchingDorsal.find((m) => {
-            const mKey = normalizePlayerSearchKey(m.name);
-            return mKey.includes(searchKey) || searchKey.includes(mKey) ||
-                   (fullKey && (mKey.includes(fullKey) || fullKey.includes(mKey)));
-          });
-          return byName ? byName.id : matchingDorsal[0].id;
-        }
-      }
-
-      // Check by normalized name
-      const byName = members.find((m) => {
-        const mKey = normalizePlayerSearchKey(m.name);
-        return mKey.includes(searchKey) || searchKey.includes(mKey) ||
-               (fullKey && (mKey.includes(fullKey) || fullKey.includes(mKey)));
-      });
-
-      if (byName) return byName.id;
+    const playersMap = await fetchOpenSportingPlayerStatsMap();
+    const openId = findOpenPlayerIdByName(playersMap, playerName, fullName);
+    if (openId !== null) {
+      return openId;
     }
   } catch {
     // Graceful fallback to search tier
   }
 
-  // Tier 3: Search suggest API fallback
+  // Tier 3: Search suggest API fallback (`200 OK`)
   try {
     const queryTerm = fullName?.trim() || playerName.trim();
     const searchRes = await fetch(
@@ -134,8 +94,8 @@ export async function resolveSportingPlayerId(
           if (
             s.type === "player" &&
             (s.teamId === FOTMOB_SPORTING_ID ||
-             s.teamId === FOTMOB_SPORTING_B_ID ||
-             s.teamName?.toLowerCase().includes("sporting"))
+              s.teamId === FOTMOB_SPORTING_B_ID ||
+              s.teamName?.toLowerCase().includes("sporting"))
           ) {
             const parsedId = typeof s.id === "number" ? s.id : parseInt(s.id, 10);
             if (!Number.isNaN(parsedId)) return parsedId;

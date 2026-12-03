@@ -72,6 +72,11 @@ export interface DomainPlayerProfile {
   readonly heatmap: readonly PlayerHeatmapPoint[];
   readonly statsGroups: readonly PlayerProfileStatGroup[];
   readonly recentMatches: readonly PlayerSeasonMatchLog[];
+  readonly summary?: {
+    readonly matchesPlayed: number;
+    readonly minutesPlayed: number;
+    readonly averageRating: number | null;
+  };
 }
 
 export interface FotMobRawPlayerData {

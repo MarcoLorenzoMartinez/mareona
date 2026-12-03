@@ -356,4 +356,49 @@ test("translateCountryName normalizes country names into Spanish", async () => {
   assert.equal(translateCountryName(null), null);
 });
 
+test("buildPlayerProfileFromOpenStats maps open data.fotmob.com metrics, minutes, and rating", async () => {
+  const { buildPlayerProfileFromOpenStats, findOpenPlayerIdByName } = await import(
+    "../../src/lib/sports-api/fotmob-open-player-stats.ts"
+  );
+
+  const statsMap = new Map([
+    [
+      477594,
+      {
+        fotmobId: 477594,
+        name: "Rubén Yáñez",
+        matchesPlayed: 16,
+        minutesPlayed: 1440,
+        averageRating: 7.12,
+        stats: new Map([
+          ["saves", { statValue: 2.6, subStatValue: 42, matchesPlayed: 16, minutesPlayed: 1440 }],
+          ["_save_percentage", { statValue: 67.7, subStatValue: 20, matchesPlayed: 16, minutesPlayed: 1440 }],
+          ["clean_sheet", { statValue: 5, subStatValue: 20, matchesPlayed: 16, minutesPlayed: 1440 }],
+          ["yellow_card", { statValue: 1, subStatValue: 0, matchesPlayed: 16, minutesPlayed: 1440 }],
+        ]),
+      },
+    ],
+  ]);
+
+  assert.equal(findOpenPlayerIdByName(statsMap, "Rubén Yáñez"), 477594);
+  const profile = buildPlayerProfileFromOpenStats(477594, statsMap.get(477594), "Rubén Yáñez", 1);
+  assert.ok(profile);
+  assert.equal(profile.summary?.matchesPlayed, 16);
+  assert.equal(profile.summary?.minutesPlayed, 1440);
+  assert.equal(profile.summary?.averageRating, 7.12);
+
+  const gkGroup = profile.statsGroups.find((g) => g.title === "Portería");
+  assert.ok(gkGroup);
+  const savePct = gkGroup.items.find((i) => i.title === "Eficacia en paradas (%)");
+  assert.equal(savePct?.statValue, "67.7%");
+  assert.equal(savePct?.per90, 0);
+
+  const saves = gkGroup.items.find((i) => i.title === "Paradas");
+  assert.equal(saves?.statValue, "42");
+  assert.equal(saves?.per90, 2.6);
+
+  const discGroup = profile.statsGroups.find((g) => g.title === "Disciplina");
+  assert.equal(discGroup?.items.find((i) => i.title === "Tarjetas amarillas")?.per90, 0);
+});
+
 

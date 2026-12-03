@@ -16,5 +16,8 @@ export async function getPlayerMatchStatsAction(
   playerId: number,
   playerName?: string
 ): Promise<DomainPlayerMatchStats | null> {
-  return fetchPlayerSingleMatchStats(matchId, playerId, playerName);
+  void matchId;
+  void playerId;
+  void playerName;
+  return fetchPlayerSingleMatchStats();
 }

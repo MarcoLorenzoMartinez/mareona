@@ -15,6 +15,8 @@ export function PlayerProfileHero({ player, profile }: PlayerProfileHeroProps) {
   const dict = getDictionary();
   const bio = profile?.biometrics;
   const dorsal = player.shirtNumber ?? profile?.shirtNumber;
+  const height = bio?.height ?? player.height;
+  const age = bio?.age ?? player.age;
   const countryName = bio?.country ?? (player.nationality ? translateCountryName(player.nationality) : null);
 
   return (
@@ -80,24 +82,24 @@ export function PlayerProfileHero({ player, profile }: PlayerProfileHeroProps) {
                 </div>
               )}
 
-              {bio?.height && (
+              {height && (
                 <div className="flex flex-col">
                   <dt className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600">
                     Altura
                   </dt>
                   <dd className="mt-0.5 text-sm font-bold text-neutral-900 tabular-nums">
-                    {bio.height}
+                    {height}
                   </dd>
                 </div>
               )}
 
-              {bio?.age && (
+              {age && (
                 <div className="flex flex-col">
                   <dt className="text-[11px] font-semibold uppercase tracking-wider text-neutral-600">
                     Edad
                   </dt>
                   <dd className="mt-0.5 text-sm font-bold text-neutral-900 tabular-nums">
-                    {bio.age} años
+                    {age} años
                   </dd>
                 </div>
               )}
