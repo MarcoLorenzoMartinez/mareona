@@ -3,6 +3,7 @@
 const OPTIMIZABLE_REMOTE_EXACT_HOSTS = new Set([
   "a.espncdn.com",
   "images.fotmob.com",
+  "imagecache.365scores.com",
   "media.api-sports.io",
   "flagcdn.com",
 ]);

@@ -15,7 +15,7 @@ export function buildContentSecurityPolicy(): string {
     // Tailwind and dynamic CSS variables; stylesheet injected by Google Identity Services
     "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     // Trusted media origins (Supabase storage, Google avatars, historical archives, sports CDNs)
-    "img-src 'self' blob: data: https://*.supabase.co https://www.bdfutbol.com https://images.fotmob.com https://*.fotmob.com https://*.espncdn.com https://a.espncdn.com https://media.api-sports.io https://flagcdn.com https://*.googleusercontent.com",
+    "img-src 'self' blob: data: https://*.supabase.co https://www.bdfutbol.com https://images.fotmob.com https://*.fotmob.com https://*.espncdn.com https://a.espncdn.com https://imagecache.365scores.com https://media.api-sports.io https://flagcdn.com https://*.googleusercontent.com",
     // Google fonts self-hosted via next/font
     "font-src 'self' data:",
     // API endpoints, Supabase REST & WebSocket Realtime channel, Google Identity Services

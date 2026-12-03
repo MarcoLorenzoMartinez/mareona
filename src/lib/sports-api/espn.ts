@@ -17,6 +17,7 @@ import {
   mapPositionToLabel,
   mapPositionToShort,
 } from "./types.ts";
+import { hydrateMatchDetailCrests, resolveTeamCrestUrl } from "./team-crests.ts";
 
 export const ESPN_SPORTING_GIJON_ID = "3788";
 export const ESPN_SEGUNDA_LEAGUE_SLUG = "esp.2";
@@ -132,11 +133,13 @@ export function transformEspnStandingEntry(entry: EspnStandingEntry): DomainStan
     entry.team.abbreviation === "RSG" ||
     entry.team.displayName.toLowerCase().includes("sporting");
 
+  const teamName = normalizeTeamName(entry.team.displayName, isSporting);
+
   return {
     position: getStatValue(stats, "rank"),
     teamExternalId: teamId,
-    teamName: normalizeTeamName(entry.team.displayName, isSporting),
-    crestUrl: entry.team.logos?.[0]?.href ?? null,
+    teamName,
+    crestUrl: resolveTeamCrestUrl(entry.team.logos?.[0]?.href ?? null, teamName, isSporting),
     played: getStatValue(stats, "gamesPlayed"),
     won: getStatValue(stats, "wins"),
     drawn: getStatValue(stats, "ties"),
@@ -178,8 +181,18 @@ export function transformEspnEvent(event: EspnEvent, matchday: number = 10): Dom
     return isNaN(n) ? null : n;
   };
 
-  const homeLogo = homeComp.team.logo ?? homeComp.team.logos?.[0]?.href ?? null;
-  const awayLogo = awayComp.team.logo ?? awayComp.team.logos?.[0]?.href ?? null;
+  const homeName = normalizeTeamName(homeComp.team.displayName, isHomeSporting);
+  const awayName = normalizeTeamName(awayComp.team.displayName, isAwaySporting);
+  const homeLogo = resolveTeamCrestUrl(
+    homeComp.team.logo ?? homeComp.team.logos?.[0]?.href ?? null,
+    homeName,
+    isHomeSporting
+  );
+  const awayLogo = resolveTeamCrestUrl(
+    awayComp.team.logo ?? awayComp.team.logos?.[0]?.href ?? null,
+    awayName,
+    isAwaySporting
+  );
 
   const isFinished = comp.status.type.state === "post";
   const isLive = comp.status.type.state === "in";
@@ -202,13 +215,13 @@ export function transformEspnEvent(event: EspnEvent, matchday: number = 10): Dom
       !comp.status.type.description?.toUpperCase().includes("TBD"),
     homeTeam: {
       externalId: homeComp.team.id,
-      name: normalizeTeamName(homeComp.team.displayName, isHomeSporting),
+      name: homeName,
       crestUrl: homeLogo,
       isSporting: isHomeSporting,
     },
     awayTeam: {
       externalId: awayComp.team.id,
-      name: normalizeTeamName(awayComp.team.displayName, isAwaySporting),
+      name: awayName,
       crestUrl: awayLogo,
       isSporting: isAwaySporting,
     },
@@ -489,7 +502,8 @@ export async function fetchEspnMatchDetail(
         continue;
       }
 
-      return transformEspnMatchDetail(parsed.data, matchday ?? null);
+      const detail = transformEspnMatchDetail(parsed.data, matchday ?? null);
+      return detail ? hydrateMatchDetailCrests(detail) : null;
     } catch {
       continue;
     }

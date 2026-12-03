@@ -38,6 +38,12 @@ import {
 } from "./espn.ts";
 import { ensureUniqueShotIds, fetchFotMobAdvancedStats } from "./fotmob.ts";
 import { fetch365ScoresTacticalLineups } from "./scores365.ts";
+import {
+  enrichMatchDetailCrests,
+  enrichMatchSummariesCrests,
+  hydrateMatchDetailCrests,
+  hydrateMatchSummaryCrests,
+} from "./team-crests.ts";
 import { fetchSportingCopaMatches } from "./copa.ts";
 import { composeSeasonMatches } from "./season-sources.ts";
 import { fetchFotMobMatchDetail } from "./fotmob-match-detail.ts";
@@ -207,13 +213,14 @@ export async function fetchNextFixture(
       if (isNearOrPastKickoff) {
         // Cache is stale! The match should be starting or in progress. Re-fetch fresh.
       } else {
-        const ttl = resolveMatchDetailTtlMs(cached.status, cached.kickoffAt, now);
+        const hydrated = hydrateMatchSummaryCrests(cached);
+        const ttl = resolveMatchDetailTtlMs(hydrated.status, hydrated.kickoffAt, now);
         memoryCachedNextFixture = {
           teamId,
-          data: cached,
+          data: hydrated,
           expiresAt: now + ttl,
         };
-        return cached;
+        return hydrated;
       }
     }
   }
@@ -389,12 +396,13 @@ async function loadSportingSeasonMatches(
       lastKnownMatches = snapshot.payload;
       // A scheduled match inside the kickoff window forces a re-fetch to detect live kickoff
       if (snapshot.isFresh && !hasStaleScheduledMatch(snapshot.payload, now)) {
-        const ttl = resolveSeasonMatchesTtlMs(snapshot.payload, false, now);
+        const hydratedMatches = await enrichMatchSummariesCrests(snapshot.payload);
+        const ttl = resolveSeasonMatchesTtlMs(hydratedMatches, false, now);
         memoryCachedSeasonMatches = {
-          data: snapshot.payload,
+          data: hydratedMatches,
           expiresAt: now + ttl,
         };
-        return snapshot.payload;
+        return hydratedMatches;
       }
     }
   }
@@ -418,7 +426,8 @@ async function loadSportingSeasonMatches(
     return [];
   }
 
-  const { matches, isComplete } = composed;
+  const { matches: rawMatches, isComplete } = composed;
+  const matches = await enrichMatchSummariesCrests(rawMatches);
   const hasUpcoming = matches.some((m) => m.status !== "finished");
   // Mid-season schedule must contain upcoming fixtures. If none are present and total matches < 38,
   // it indicates an incomplete vendor fetch (e.g. rate limit on fixture=true).
@@ -505,11 +514,12 @@ function sanitizeMatchDetail(detail: DomainMatchDetail): DomainMatchDetail {
   };
 
   const assists = detail.advancedStats?.goalAssists ?? [];
+  const withCrests = hydrateMatchDetailCrests(detail);
 
   return {
-    ...detail,
-    homeLineup: sanitizeLineup(detail.homeLineup),
-    awayLineup: sanitizeLineup(detail.awayLineup),
+    ...withCrests,
+    homeLineup: sanitizeLineup(withCrests.homeLineup),
+    awayLineup: sanitizeLineup(withCrests.awayLineup),
     advancedStats: detail.advancedStats
       ? {
           ...detail.advancedStats,
@@ -710,7 +720,7 @@ export async function fetchMatchDetail(
         advancedStats,
       };
 
-      const sanitized = sanitizeMatchDetail(finalDetail);
+      const sanitized = await enrichMatchDetailCrests(sanitizeMatchDetail(finalDetail));
       if (supabase) {
         await setCachedPayload(
           supabase,

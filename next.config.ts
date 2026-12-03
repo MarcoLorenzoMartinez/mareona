@@ -43,6 +43,10 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
+        hostname: "imagecache.365scores.com",
+      },
+      {
+        protocol: "https",
         hostname: "flagcdn.com",
       },
     ],

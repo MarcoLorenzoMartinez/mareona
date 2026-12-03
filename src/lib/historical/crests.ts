@@ -168,3 +168,10 @@ export function getHistoricalCrestUrl(slug: string): string | null {
   const resolved = ALIASES[slug] ?? slug;
   return CANONICAL_CRESTS[resolved] ?? null;
 }
+
+/**
+ * Exposes canonical club crest entries for normalized prefix-stripped lookup in sports-api.
+ */
+export function getCanonicalCrestEntries(): ReadonlyArray<readonly [string, string]> {
+  return Object.entries(CANONICAL_CRESTS);
+}
