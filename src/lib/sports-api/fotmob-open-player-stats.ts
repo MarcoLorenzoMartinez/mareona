@@ -275,6 +275,23 @@ export async function fetchOpenSportingPlayerStatsMap(): Promise<
   return inFlightPlayersMap;
 }
 
+const OPEN_NAME_ALIAS_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ["guillermo", "guille"],
+  ["ignacio", "nacho"],
+  ["mata", "matabuena"],
+];
+
+function buildSearchVariants(raw: string): string[] {
+  const base = normalizePlayerSearchKey(raw);
+  if (!base) return [];
+  const variants = new Set<string>([base]);
+  for (const [a, b] of OPEN_NAME_ALIAS_PAIRS) {
+    if (base.includes(a)) variants.add(base.replace(a, b));
+    if (base.includes(b)) variants.add(base.replace(b, a));
+  }
+  return [...variants];
+}
+
 /**
  * Matches a Sporting player against the cached open `data.fotmob.com` roster by normalized name.
  */
@@ -283,19 +300,18 @@ export function findOpenPlayerIdByName(
   playerName: string,
   fullName?: string | null
 ): number | null {
-  const searchKey = normalizePlayerSearchKey(playerName);
-  const fullKey = fullName ? normalizePlayerSearchKey(fullName) : "";
+  const variants = [
+    ...buildSearchVariants(playerName),
+    ...(fullName ? buildSearchVariants(fullName) : []),
+  ];
 
   for (const record of playersMap.values()) {
     const rKey = normalizePlayerSearchKey(record.name);
     if (!rKey) continue;
-    if (
-      rKey === searchKey ||
-      rKey.includes(searchKey) ||
-      searchKey.includes(rKey) ||
-      (fullKey && (rKey === fullKey || rKey.includes(fullKey) || fullKey.includes(rKey)))
-    ) {
-      return record.fotmobId;
+    for (const v of variants) {
+      if (rKey === v || rKey.includes(v) || v.includes(rKey)) {
+        return record.fotmobId;
+      }
     }
   }
   return null;

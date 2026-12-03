@@ -399,6 +399,21 @@ test("buildPlayerProfileFromOpenStats maps open data.fotmob.com metrics, minutes
 
   const discGroup = profile.statsGroups.find((g) => g.title === "Disciplina");
   assert.equal(discGroup?.items.find((i) => i.title === "Tarjetas amarillas")?.per90, 0);
+
+  const rosasMap = new Map([
+    [
+      1120109,
+      {
+        fotmobId: 1120109,
+        name: "Guille Rosas",
+        matchesPlayed: 15,
+        minutesPlayed: 1332,
+        averageRating: 6.8,
+        stats: new Map(),
+      },
+    ],
+  ]);
+  assert.equal(findOpenPlayerIdByName(rosasMap, "Guillermo Rosas"), 1120109);
 });
 
 

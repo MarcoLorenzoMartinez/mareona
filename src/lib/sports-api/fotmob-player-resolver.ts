@@ -27,6 +27,10 @@ interface SearchSuggestGroup {
  * where provider names or filial assignments (Sporting B) differ.
  */
 export const CANONICAL_FOTMOB_SPORTING_PLAYERS: Readonly<Record<string, number>> = {
+  "guillermo rosas": 1120109,
+  "guille rosas": 1120109,
+  "nacho martin": 1305626,
+  "ignacio martin": 1305626,
   "mata": 1971125,
   "diego matabuena": 1971125,
   "alex diego": 1847867,
