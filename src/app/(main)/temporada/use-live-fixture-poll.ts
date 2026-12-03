@@ -38,7 +38,6 @@ export function useLiveFixturePoll(initialMatch: DomainMatchSummary | null) {
   const [isSyncStale, setIsSyncStale] = useState(false);
   const [verifiedScheduledId, setVerifiedScheduledId] = useState<string | null>(null);
   const isFetchingRef = useRef(false);
-  const currentIdRef = useRef<string | null>(initialMatch?.externalId ?? null);
   const attemptedStaleIdsRef = useRef<Set<string>>(new Set());
   const isLive = match?.status === "live";
   const matchStatus = match?.status;
@@ -53,10 +52,6 @@ export function useLiveFixturePoll(initialMatch: DomainMatchSummary | null) {
     () => false
   );
 
-  useEffect(() => {
-    currentIdRef.current = match?.externalId ?? null;
-  }, [match?.externalId]);
-
   const fetchUpdate = useCallback(async () => {
     if (isFetchingRef.current) return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") {
@@ -70,11 +65,12 @@ export function useLiveFixturePoll(initialMatch: DomainMatchSummary | null) {
       setIsSyncStale(false);
       if (update) {
         setMatch(update);
-        if (update.status === "scheduled") {
+        if (
+          update.status === "scheduled" &&
+          !isKickoffTimePassed(update.status, update.kickoffAt)
+        ) {
           setVerifiedScheduledId(update.externalId);
         }
-      } else if (currentIdRef.current) {
-        setVerifiedScheduledId(currentIdRef.current);
       }
     } catch {
       setIsSyncStale(true);

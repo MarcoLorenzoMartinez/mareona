@@ -1,4 +1,4 @@
-import { io } from "next/cache";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import {
   fetchNextFixture,
@@ -28,12 +28,12 @@ export const metadata: Metadata = {
 /**
  * Home dashboard. Intentionally not wrapped in `use cache`: the spotlight match flips
  * from fixture to final score within minutes, and a cached shell would serve the
- * pre-match kickoff time until it revalidated. `io()` keeps this content out of the
+ * pre-match kickoff time until it revalidated. `connection()` keeps this content out of
  * static shell (the route's `loading.tsx` is the fallback) and the shared L2 sports
  * cache keeps the per-request cost low.
  */
 export default async function HomePage() {
-  await io();
+  await connection();
   let standings: readonly DomainStandingRow[] = [];
   let match: DomainMatchSummary | null = null;
   let nextFixture: DomainMatchSummary | null = null;

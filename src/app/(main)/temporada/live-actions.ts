@@ -1,15 +1,15 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { fetchSpotlightFixture, fetchSportingSeasonMatches } from "@/lib/sports-api/client";
 import type { DomainMatchSummary } from "@/lib/sports-api/types";
 
 /**
  * Server Action to fetch live updates for the spotlighted next/current fixture.
- * Leverages the 15-second live TTL when a match is in play.
+ * Uses the cookie-free client so public L2 cache reads never fail on expired user JWTs.
  */
 export async function getLiveNextFixtureUpdate(): Promise<DomainMatchSummary | null> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   return fetchSpotlightFixture(supabase);
 }
 
@@ -18,6 +18,6 @@ export async function getLiveNextFixtureUpdate(): Promise<DomainMatchSummary | n
  * Automatically updates scores and live status when matches are in progress.
  */
 export async function getLiveSeasonMatchesUpdate(): Promise<readonly DomainMatchSummary[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   return fetchSportingSeasonMatches(supabase);
 }

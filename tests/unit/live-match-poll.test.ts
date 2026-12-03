@@ -81,6 +81,15 @@ describe("Live Match Polling & Dynamic TTL", () => {
       const matches = [{ status: "live", kickoffAt: "2026-11-14T16:15:00Z" }];
       assert.equal(resolveSeasonMatchesTtlMs(matches, false), TTL_LIVE_MATCH_MS);
     });
+
+    it("treats scheduled matches still unupdated 15h after kickoff as stale, but ignores very old orphans", () => {
+      const kickoff = "2026-12-02T19:00:00Z";
+      const fifteenHoursLater = new Date("2026-12-03T10:00:00Z").getTime();
+      const threeDaysLater = new Date("2026-12-05T20:00:00Z").getTime();
+      assert.equal(hasStaleScheduledMatch([{ status: "scheduled", kickoffAt: kickoff }], fifteenHoursLater), true);
+      assert.equal(resolveSeasonMatchesTtlMs([{ status: "scheduled", kickoffAt: kickoff }], false, fifteenHoursLater), TTL_LIVE_MATCH_MS);
+      assert.equal(hasStaleScheduledMatch([{ status: "scheduled", kickoffAt: kickoff }], threeDaysLater), false);
+    });
   });
 
   describe("shouldPollMatch", () => {
@@ -237,10 +246,11 @@ describe("Live Match Polling & Dynamic TTL", () => {
   describe("hero awaiting-update wiring", () => {
     const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), "utf8");
 
-    it("exposes the awaiting state from the fixture poll hook", () => {
+    it("exposes the awaiting state from the fixture poll hook and never verifies a past scheduled hour", () => {
       const hook = read("src/app/(main)/temporada/use-live-fixture-poll.ts");
       assert.match(hook, /isAwaitingFreshData/);
       assert.match(hook, /isKickoffTimePassed/);
+      assert.match(hook, /!isKickoffTimePassed\(update\.status,\s*update\.kickoffAt\)/);
       assert.match(hook, /return \{ match, isLive, isSyncStale, isAwaitingFreshData \}/);
     });
 

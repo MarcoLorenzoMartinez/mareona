@@ -372,26 +372,12 @@ let memoryCachedSeasonMatches: {
   data: readonly DomainMatchSummary[];
   expiresAt: number;
 } | null = null;
+let inFlightSeasonMatches: Promise<readonly DomainMatchSummary[]> | null = null;
 
-/**
- * Fetches the complete list of matches for Real Sporting for the current season.
- *
- * @param supabase Optional scoped Supabase client for cache reads and writes.
- * @returns Array of 42 DomainMatchSummary items ordered chronologically by matchday.
- */
-export async function fetchSportingSeasonMatches(
+async function loadSportingSeasonMatches(
   supabase?: SupabaseServerClient | null
 ): Promise<readonly DomainMatchSummary[]> {
   const now = Date.now();
-  if (
-    memoryCachedSeasonMatches &&
-    memoryCachedSeasonMatches.expiresAt > now &&
-    memoryCachedSeasonMatches.data.length > 0 &&
-    !hasStaleScheduledMatch(memoryCachedSeasonMatches.data, now)
-  ) {
-    return memoryCachedSeasonMatches.data;
-  }
-
   const cacheKey = `sporting_season_matches_${SPORTING_GIJON_TEAM_ID}`;
 
   // 1. Try reading the shared cache; an expired row is kept as a fallback if providers fail
@@ -413,7 +399,7 @@ export async function fetchSportingSeasonMatches(
   }
   lastKnownMatches ??= memoryCachedSeasonMatches?.data ?? null;
 
-  // 2. Fetch league (ESPN) and cup (FotMob) independently so one outage cannot hide the other
+  // 2. Fetch league and cup independently so one outage cannot hide the other
   const [league, copa] = await Promise.allSettled([
     fetchEspnSportingSeasonMatches(),
     fetchSportingCopaMatches(),
@@ -460,6 +446,35 @@ export async function fetchSportingSeasonMatches(
     );
   }
   return matches;
+}
+
+/**
+ * Fetches the complete list of matches for Real Sporting for the current season.
+ *
+ * @param supabase Optional scoped Supabase client for cache reads and writes.
+ * @returns Array of DomainMatchSummary items ordered chronologically by kickoff.
+ */
+export async function fetchSportingSeasonMatches(
+  supabase?: SupabaseServerClient | null
+): Promise<readonly DomainMatchSummary[]> {
+  const now = Date.now();
+  if (
+    memoryCachedSeasonMatches &&
+    memoryCachedSeasonMatches.expiresAt > now &&
+    memoryCachedSeasonMatches.data.length > 0 &&
+    !hasStaleScheduledMatch(memoryCachedSeasonMatches.data, now)
+  ) {
+    return memoryCachedSeasonMatches.data;
+  }
+
+  if (inFlightSeasonMatches) {
+    return inFlightSeasonMatches;
+  }
+
+  inFlightSeasonMatches = loadSportingSeasonMatches(supabase).finally(() => {
+    inFlightSeasonMatches = null;
+  });
+  return inFlightSeasonMatches;
 }
 
 /**
@@ -772,6 +787,7 @@ export function clearSportsMemoryCache(): void {
   memoryCachedStandings.clear();
   memoryCachedNextFixture = null;
   memoryCachedSeasonMatches = null;
+  inFlightSeasonMatches = null;
   memoryCachedMatchDetails.clear();
   memoryCachedSquad = null;
 }

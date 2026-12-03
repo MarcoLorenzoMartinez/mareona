@@ -13,13 +13,13 @@ describe("Home page freshness", () => {
     assert.doesNotMatch(homeSource, /cacheLife\(/);
   });
 
-  it("excludes match-dependent content from the static shell via io()", () => {
-    assert.match(homeSource, /import \{ io \} from "next\/cache"/);
-    const ioIndex = homeSource.indexOf("await io()");
-    assert.ok(ioIndex > -1, "HomePage must await io()");
+  it("excludes match-dependent content from the static shell via connection()", () => {
+    assert.match(homeSource, /import \{ connection \} from "next\/server"/);
+    const connectionIndex = homeSource.indexOf("await connection()");
+    assert.ok(connectionIndex > -1, "HomePage must await connection()");
     for (const dataCall of ["fetchSpotlightFixture(", "fetchNextFixture(", "fetchStandings(", "getMadridMonthDay("]) {
       const callIndex = homeSource.indexOf(`${dataCall}`, homeSource.indexOf("export default async function"));
-      assert.ok(callIndex > ioIndex, `${dataCall} must run after await io()`);
+      assert.ok(callIndex > connectionIndex, `${dataCall} must run after await connection()`);
     }
   });
 
@@ -40,12 +40,12 @@ describe("Season matches page freshness", () => {
     assert.doesNotMatch(partidosSource, /cacheLife\(/);
   });
 
-  it("excludes match list fetching from the static shell via io() and uses the shared L2 cache", () => {
-    assert.match(partidosSource, /import \{ io \} from "next\/cache"/);
-    const ioIndex = partidosSource.indexOf("await io()");
+  it("excludes match list fetching from the static shell via connection() and uses the shared L2 cache", () => {
+    assert.match(partidosSource, /import \{ connection \} from "next\/server"/);
+    const connectionIndex = partidosSource.indexOf("await connection()");
     const fetchIndex = partidosSource.indexOf("fetchSportingSeasonMatches(supabase)");
-    assert.ok(ioIndex > -1, "PartidosPage must await io()");
-    assert.ok(fetchIndex > ioIndex, "fetchSportingSeasonMatches(supabase) must run after await io()");
+    assert.ok(connectionIndex > -1, "PartidosPage must await connection()");
+    assert.ok(fetchIndex > connectionIndex, "fetchSportingSeasonMatches(supabase) must run after await connection()");
     assert.match(partidosSource, /createPublicClient\(\)/);
   });
 

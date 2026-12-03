@@ -6,6 +6,8 @@ export const LIVE_POLL_INTERVAL_MS = 15_000;
 export const PRE_MATCH_POLL_WINDOW_MS = 10 * 60 * 1000;
 /** Upper bound after kickoff so stale scheduled fixtures do not poll indefinitely (4 hours) */
 export const MAX_POST_KICKOFF_POLL_MS = 4 * 60 * 60 * 1000;
+/** Maximum post-kickoff window during which a still-scheduled cached match invalidates L1/L2 cache (48 hours) */
+export const STALE_SCHEDULED_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 /**
  * Pure helper verifying whether a polling cycle should trigger for a single match.
@@ -85,9 +87,15 @@ export function hasStaleScheduledMatch(
   matches: readonly { status: string; kickoffAt?: string | null }[],
   now: number = Date.now()
 ): boolean {
-  return matches.some(
-    (m) => m.status === "scheduled" && shouldPollMatch(m.status, true, m.kickoffAt, now)
-  );
+  return matches.some((m) => {
+    if (m.status !== "scheduled" || !m.kickoffAt) return false;
+    const kickoffMs = new Date(m.kickoffAt).getTime();
+    if (Number.isNaN(kickoffMs)) return false;
+    return (
+      now >= kickoffMs - PRE_MATCH_POLL_WINDOW_MS &&
+      now <= kickoffMs + STALE_SCHEDULED_MAX_AGE_MS
+    );
+  });
 }
 
 /**
