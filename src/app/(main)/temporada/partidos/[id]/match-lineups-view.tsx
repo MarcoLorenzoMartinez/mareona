@@ -114,21 +114,25 @@ export function MatchLineupsView({ match }: MatchLineupsViewProps) {
         </div>
       )}
 
-      {/* Banquillos en 2 columnas */}
+      {/* Banquillos: en móvil solo el del equipo activo; en escritorio ambos en 2 columnas */}
       {hasUnifiedTactical && match.homeLineup && match.awayLineup && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-          <LineupBenchCard
-            team={match.homeTeam}
-            substitutes={match.homeLineup.substitutes}
-            playerStats={playerStats}
-            onSelectPlayer={handleSelectPlayer}
-          />
-          <LineupBenchCard
-            team={match.awayTeam}
-            substitutes={match.awayLineup.substitutes}
-            playerStats={playerStats}
-            onSelectPlayer={handleSelectPlayer}
-          />
+          <div className={activeMobileTeam === "home" ? "min-w-0" : "hidden md:block min-w-0"}>
+            <LineupBenchCard
+              team={match.homeTeam}
+              substitutes={match.homeLineup.substitutes}
+              playerStats={playerStats}
+              onSelectPlayer={handleSelectPlayer}
+            />
+          </div>
+          <div className={activeMobileTeam === "away" ? "min-w-0" : "hidden md:block min-w-0"}>
+            <LineupBenchCard
+              team={match.awayTeam}
+              substitutes={match.awayLineup.substitutes}
+              playerStats={playerStats}
+              onSelectPlayer={handleSelectPlayer}
+            />
+          </div>
         </div>
       )}
 
