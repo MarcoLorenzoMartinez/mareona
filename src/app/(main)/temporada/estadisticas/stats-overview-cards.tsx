@@ -10,7 +10,12 @@ export function StatsOverviewCards({ stats }: StatsOverviewCardsProps) {
     {
       title: "Puntos obtenidos",
       value: `${stats.actualPoints}`,
-      subtitle: `${stats.expectedPoints.toFixed(1)} puntos esperados (xP)`,
+      subtitle:
+        stats.expectedPoints > 0
+          ? `${stats.expectedPoints.toFixed(1)} puntos esperados (xP)`
+          : stats.actualStandingsRank
+          ? `${stats.actualStandingsRank}.º en la clasificación`
+          : "Puntos en liga",
       rank: null,
       metricDiff: stats.expectedPointsDiff > 0 ? `+${stats.expectedPointsDiff.toFixed(1)} vs xP` : null,
     },

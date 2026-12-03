@@ -13,15 +13,23 @@ interface StatsPitchZonesProps {
 }
 
 export function StatsPitchZones({ stats }: StatsPitchZonesProps) {
-  const [activeMode, setActiveMode] = useState<TacticalViewMode>("heatmap");
+  const hasHeatmap = Boolean(stats.heatmapCirclesSvg);
+  const hasPasses = Boolean(stats.passTerritory);
+  const hasAttack = Boolean(stats.attackingZones);
 
-  const attackZones = stats.attackingZones ?? { left: 42, center: 28, right: 30 };
-  const passTerritory = stats.passTerritory ?? {
-    ownHalfPasses: 189,
-    oppHalfPasses: 181,
-    ownHalfPct: 51,
-    oppHalfPct: 49,
-  };
+  const initialMode: TacticalViewMode = hasHeatmap
+    ? "heatmap"
+    : hasPasses
+    ? "passes"
+    : "attack";
+  const [activeMode, setActiveMode] = useState<TacticalViewMode>(initialMode);
+
+  if (!hasHeatmap && !hasPasses && !hasAttack) {
+    return null;
+  }
+
+  const attackZones = stats.attackingZones;
+  const passTerritory = stats.passTerritory;
 
   return (
     <div className="flex flex-col justify-between rounded-xl border border-[var(--border)] bg-white p-5 shadow-2xs">
@@ -37,53 +45,59 @@ export function StatsPitchZones({ stats }: StatsPitchZonesProps) {
             aria-label="Selector de visualización táctica"
             className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface)] p-1"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMode === "heatmap"}
-              onClick={() => setActiveMode("heatmap")}
-              className={`rounded-full px-3 py-1 text-xs transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
-                activeMode === "heatmap"
-                  ? "bg-[var(--primary)] text-white font-bold shadow-2xs"
-                  : "text-[var(--foreground-muted)] font-semibold hover:text-[var(--foreground)]"
-              }`}
-            >
-              Mapa de Calor
-            </button>
+            {hasHeatmap && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMode === "heatmap"}
+                onClick={() => setActiveMode("heatmap")}
+                className={`rounded-full px-3 py-1 text-xs transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
+                  activeMode === "heatmap"
+                    ? "bg-[var(--primary)] text-white font-bold shadow-2xs"
+                    : "text-[var(--foreground-muted)] font-semibold hover:text-[var(--foreground)]"
+                }`}
+              >
+                Mapa de Calor
+              </button>
+            )}
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMode === "passes"}
-              onClick={() => setActiveMode("passes")}
-              className={`rounded-full px-3 py-1 text-xs transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
-                activeMode === "passes"
-                  ? "bg-[var(--primary)] text-white font-bold shadow-2xs"
-                  : "text-[var(--foreground-muted)] font-semibold hover:text-[var(--foreground)]"
-              }`}
-            >
-              Territorio del Pase
-            </button>
+            {hasPasses && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMode === "passes"}
+                onClick={() => setActiveMode("passes")}
+                className={`rounded-full px-3 py-1 text-xs transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
+                  activeMode === "passes"
+                    ? "bg-[var(--primary)] text-white font-bold shadow-2xs"
+                    : "text-[var(--foreground-muted)] font-semibold hover:text-[var(--foreground)]"
+                }`}
+              >
+                Territorio del Pase
+              </button>
+            )}
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeMode === "attack"}
-              onClick={() => setActiveMode("attack")}
-              className={`rounded-full px-3 py-1 text-xs transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
-                activeMode === "attack"
-                  ? "bg-[var(--primary)] text-white font-bold shadow-2xs"
-                  : "text-[var(--foreground-muted)] font-semibold hover:text-[var(--foreground)]"
-              }`}
-            >
-              Carriles de Ataque
-            </button>
+            {hasAttack && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMode === "attack"}
+                onClick={() => setActiveMode("attack")}
+                className={`rounded-full px-3 py-1 text-xs transition-all duration-150 ease-out active:scale-[0.98] cursor-pointer ${
+                  activeMode === "attack"
+                    ? "bg-[var(--primary)] text-white font-bold shadow-2xs"
+                    : "text-[var(--foreground-muted)] font-semibold hover:text-[var(--foreground)]"
+                }`}
+              >
+                Carriles de Ataque
+              </button>
+            )}
           </div>
         </div>
 
         {/* Pitch Graphic Frame */}
         <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg border border-[var(--border)] bg-[#edf3ed] shadow-xs">
-          {activeMode === "heatmap" ? (
+          {activeMode === "heatmap" && hasHeatmap ? (
             <TacticalTeamHeatmap circlesSvg={stats.heatmapCirclesSvg} />
           ) : (
             <>
@@ -93,7 +107,7 @@ export function StatsPitchZones({ stats }: StatsPitchZonesProps) {
           )}
 
           {/* MODO 2: Territorio del Pase (Campo Propio vs Campo Rival) */}
-          {activeMode === "passes" && (
+          {activeMode === "passes" && passTerritory && (
             <div className="absolute inset-0 grid grid-cols-2 text-white">
               <div className="flex flex-col items-center justify-center p-3 bg-emerald-950/25 border-r border-white/20 backdrop-blur-[1px]">
                 <span className="text-[11px] uppercase font-bold tracking-wider text-emerald-300">
@@ -122,7 +136,7 @@ export function StatsPitchZones({ stats }: StatsPitchZonesProps) {
           )}
 
           {/* MODO 3: Carriles de Ataque (Izquierda, Centro, Derecha) */}
-          {activeMode === "attack" && (
+          {activeMode === "attack" && attackZones && (
             <div className="absolute inset-0 flex flex-col text-white">
               {/* Carril Izquierdo */}
               <div className="flex flex-1 items-center justify-between px-6 border-b border-white/15 bg-emerald-950/20">

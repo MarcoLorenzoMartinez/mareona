@@ -32,6 +32,10 @@ export default async function EstadisticasPage() {
     );
   }
 
+  const hasSpatialZones = Boolean(
+    stats.heatmapCirclesSvg || stats.attackingZones || stats.passTerritory
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <h1 className="sr-only">Estadísticas del Real Sporting en la Temporada</h1>
@@ -39,8 +43,8 @@ export default async function EstadisticasPage() {
       {/* 4 KPIs de Cabecera */}
       <StatsOverviewCards stats={stats} />
 
-      {/* Dos infografías visuales: Factor Molinón vs Fuera & Césped Táctico */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Factor Molinón vs Fuera y, si hay datos espaciales reales, Césped Táctico */}
+      <div className={`grid grid-cols-1 ${hasSpatialZones ? "lg:grid-cols-2" : ""} gap-6`}>
         <StatsSplitsChart
           homeSplit={stats.homeSplit}
           awaySplit={stats.awaySplit}
@@ -48,7 +52,7 @@ export default async function EstadisticasPage() {
           homeAttendance={stats.homeAttendance}
           attendanceRank={stats.attendanceRank}
         />
-        <StatsPitchZones stats={stats} />
+        {hasSpatialZones && <StatsPitchZones stats={stats} />}
       </div>
 
       {/* Mapa de Goles y xG de toda la temporada */}

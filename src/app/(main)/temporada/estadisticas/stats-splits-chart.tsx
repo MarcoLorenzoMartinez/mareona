@@ -72,7 +72,7 @@ export function StatsSplitsChart({
               Global
             </span>
             <span className="text-xl font-black text-emerald-800 font-sans tabular-nums my-0.5">
-              {overallRank ? `${overallRank}.º` : "6.º"}
+              {overallRank ? `${overallRank}.º` : "-"}
             </span>
             <span className="text-xs font-medium text-[var(--foreground-muted)] font-sans tabular-nums">
               {totalPpm} pts/p
