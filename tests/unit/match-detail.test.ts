@@ -79,6 +79,7 @@ test("espnMatchSummaryResponseSchema successfully parses full finished match sum
   assert.equal(detail.matchday, 9);
   assert.equal(detail.status, "finished");
   assert.equal(detail.competition, "LaLiga Hypermotion");
+  assert.equal(detail.roundName, null);
   assert.equal(detail.homeScore, 0);
   assert.equal(detail.awayScore, 1);
   assert.equal(detail.homeTeam.name, "Cádiz");
@@ -89,6 +90,46 @@ test("espnMatchSummaryResponseSchema successfully parses full finished match sum
   assert.equal(detail.venue?.name, "Estadio Nuevo Mirandilla");
   assert.equal(detail.venue?.city, "Cádiz");
   assert.equal(detail.attendance, 15978);
+});
+
+test("transformEspnMatchDetail normalizes Copa del Rey competition and roundName", () => {
+  const copaPayload: EspnMatchSummaryResponse = {
+    header: {
+      id: "401936402",
+      league: { id: "3951", name: "Spanish Copa del Rey" },
+      season: { year: 2026, name: "2026-27 Spanish Copa del Rey, Second Round" },
+      competitions: [
+        {
+          id: "401936402",
+          date: "2026-12-02T19:00Z",
+          timeValid: true,
+          status: { type: { state: "post", description: "Full Time" } },
+          competitors: [
+            {
+              id: "11487",
+              homeAway: "home",
+              score: "0",
+              team: { id: "11487", displayName: "CD Sabadell" },
+            },
+            {
+              id: "3788",
+              homeAway: "away",
+              score: "3",
+              team: { id: "3788", displayName: "Sporting Gijón" },
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  const detail = transformEspnMatchDetail(copaPayload, null);
+  assert.ok(detail);
+  assert.equal(detail.competition, "Copa del Rey");
+  assert.equal(detail.roundName, "2ª Ronda");
+  assert.equal(detail.homeScore, 0);
+  assert.equal(detail.awayScore, 3);
+  assert.equal(detail.awayTeam.name, "Real Sporting");
 });
 
 test("transformEspnMatchDetail correctly handles scheduled match with no attendance", () => {

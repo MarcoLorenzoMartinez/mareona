@@ -65,8 +65,67 @@ export function normalizeTeamName(name: string, isSporting: boolean): string {
 export const CANONICAL_LEAGUE_NAME = "LaLiga Hypermotion";
 
 /**
+ * Canonical competition name for Copa del Rey across all domain entities and UI.
+ */
+export const CANONICAL_COPA_NAME = "Copa del Rey";
+
+/**
+ * Formats a raw round identifier into canonical Spanish Copa del Rey nomenclature.
+ *
+ * @param round Raw round string or number from external API.
+ * @returns Canonical Spanish round description (e.g. "1ª Ronda", "1/16 de final").
+ */
+export function formatCopaRound(round?: string | number | null): string | null {
+  if (round === undefined || round === null) return null;
+  const str = String(round).trim().toLowerCase();
+  if (!str) return null;
+  if (
+    str === "1" ||
+    str.includes("1st") ||
+    str.includes("first") ||
+    str.includes("primera") ||
+    str.includes("1/64")
+  ) {
+    return "1ª Ronda";
+  }
+  if (
+    str === "2" ||
+    str.includes("2nd") ||
+    str.includes("second") ||
+    str.includes("segunda") ||
+    str.includes("1/32")
+  ) {
+    return "2ª Ronda";
+  }
+  if (
+    str === "3" ||
+    str.includes("3rd") ||
+    str.includes("third") ||
+    str.includes("1/16") ||
+    str.includes("round of 32") ||
+    str.includes("dieciseis")
+  ) {
+    return "1/16 de final";
+  }
+  if (str.includes("round of 16") || str.includes("octavos") || str === "1/8" || str === "8") {
+    return "Octavos de final";
+  }
+  if (str.includes("quarter") || str.includes("cuartos") || str === "1/4" || str === "4") {
+    return "Cuartos de final";
+  }
+  if (str.includes("semi") || str === "1/2") {
+    return "Semifinales";
+  }
+  if (str.includes("final")) {
+    return "Final";
+  }
+  return `Ronda ${str}`;
+}
+
+/**
  * Normalizes competition names across external data ingestion boundaries.
- * Enforces CANONICAL_LEAGUE_NAME whenever the league corresponds to Segunda División / LaLiga 2.
+ * Enforces CANONICAL_LEAGUE_NAME for Segunda División / LaLiga 2 and
+ * CANONICAL_COPA_NAME for Spanish Copa del Rey.
  *
  * @param name Original name provided by external API.
  * @returns Canonical competition name.
@@ -74,6 +133,9 @@ export const CANONICAL_LEAGUE_NAME = "LaLiga Hypermotion";
 export function normalizeCompetitionName(name?: string | null): string {
   if (!name) return CANONICAL_LEAGUE_NAME;
   const lower = name.toLowerCase();
+  if (lower.includes("copa del rey")) {
+    return CANONICAL_COPA_NAME;
+  }
   if (
     lower.includes("laliga 2") ||
     lower.includes("la liga 2") ||
@@ -1377,9 +1439,15 @@ export function transformEspnMatchDetail(
     isAwaySporting
   );
 
+  const competition = normalizeCompetitionName(data.header.league?.name);
+  const seasonParts = data.header.season?.name?.split(",") ?? [];
+  const rawRound = seasonParts.length > 1 ? seasonParts.slice(1).join(",").trim() : null;
+  const roundName = competition === CANONICAL_COPA_NAME ? formatCopaRound(rawRound) : null;
+
   return {
     externalId: data.header.id,
-    competition: normalizeCompetitionName(data.header.league?.name),
+    competition,
+    roundName,
     season: getSeasonLabel(),
     matchday,
     kickoffAt: comp.date,

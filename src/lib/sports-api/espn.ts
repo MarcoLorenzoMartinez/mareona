@@ -20,8 +20,9 @@ import {
 
 export const ESPN_SPORTING_GIJON_ID = "3788";
 export const ESPN_SEGUNDA_LEAGUE_SLUG = "esp.2";
+export const ESPN_COPA_LEAGUE_SLUG = "esp.copa_del_rey";
 
-const ESPN_REQUEST_HEADERS = {
+export const ESPN_REQUEST_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
   Accept: "application/json, text/plain, */*",
@@ -88,6 +89,10 @@ export interface EspnEvent {
   readonly date: string;
   readonly name: string;
   readonly timeValid?: boolean;
+  readonly seasonType?: {
+    readonly name?: string;
+    readonly abbreviation?: string;
+  };
   readonly competitions: readonly [
     {
       readonly id: string;
@@ -166,8 +171,8 @@ export function transformEspnEvent(event: EspnEvent, matchday: number = 10): Dom
     awayComp.team.id === ESPN_SPORTING_GIJON_ID ||
     awayComp.team.displayName.toLowerCase().includes("sporting");
 
-  const parseScore = (scoreVal: string | { value?: number } | undefined): number | null => {
-    if (scoreVal === undefined) return null;
+  const parseScore = (scoreVal: string | { value?: number } | null | undefined): number | null => {
+    if (scoreVal === undefined || scoreVal === null) return null;
     if (typeof scoreVal === "object") return scoreVal.value ?? null;
     const n = parseInt(scoreVal, 10);
     return isNaN(n) ? null : n;
@@ -463,29 +468,34 @@ export async function fetchEspnMatchDetail(
   matchId: string,
   matchday?: number | null
 ): Promise<DomainMatchDetail | null> {
-  const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${ESPN_SEGUNDA_LEAGUE_SLUG}/summary?event=${matchId}`;
+  const slugs = [ESPN_SEGUNDA_LEAGUE_SLUG, ESPN_COPA_LEAGUE_SLUG];
 
-  try {
-    const res = await fetch(url, {
-      method: "GET",
-      headers: ESPN_REQUEST_HEADERS,
-      cache: "no-store",
-    });
+  for (const slug of slugs) {
+    const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${matchId}`;
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        headers: ESPN_REQUEST_HEADERS,
+        cache: "no-store",
+      });
 
-    if (!res.ok) {
-      return null;
+      if (!res.ok) {
+        continue;
+      }
+
+      const json: unknown = await res.json();
+      const parsed = espnMatchSummaryResponseSchema.safeParse(json);
+      if (!parsed.success) {
+        continue;
+      }
+
+      return transformEspnMatchDetail(parsed.data, matchday ?? null);
+    } catch {
+      continue;
     }
-
-    const json: unknown = await res.json();
-    const parsed = espnMatchSummaryResponseSchema.safeParse(json);
-    if (!parsed.success) {
-      return null;
-    }
-
-    return transformEspnMatchDetail(parsed.data, matchday ?? null);
-  } catch {
-    return null;
   }
+
+  return null;
 }
 
 // =====================================================================

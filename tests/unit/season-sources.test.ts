@@ -84,14 +84,14 @@ describe("provider failures are surfaced instead of masked", () => {
     assert.deepEqual(await fetchEspnSportingSeasonMatches(), []);
   });
 
-  it("FotMob cup fetch throws on non-2xx instead of returning an empty list", async () => {
+  it("ESPN cup fetch throws on non-2xx instead of returning an empty list", async () => {
     globalThis.fetch = (async () => new Response("", { status: 503 })) as typeof fetch;
-    await assert.rejects(() => fetchSportingCopaMatches(), /FotMob/);
+    await assert.rejects(() => fetchSportingCopaMatches(), /ESPN/);
   });
 
-  it("FotMob cup fetch returns an empty list when the provider has no cup fixtures", async () => {
+  it("ESPN cup fetch returns an empty list when the provider has no cup fixtures", async () => {
     globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ fixtures: { allFixtures: { fixtures: [] } } }), {
+      new Response(JSON.stringify({ events: [] }), {
         status: 200,
       })) as typeof fetch;
     assert.deepEqual(await fetchSportingCopaMatches(), []);
