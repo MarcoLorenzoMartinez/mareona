@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  build365ScoresAthletePhotoUrl,
+  enrichLineupPhotosFrom365Scores,
   parse365ScoresTacticalLineups,
   SCORES365_SPORTING_ID,
   type Scores365GameDetail,
 } from "../../src/lib/sports-api/scores365.ts";
+import type { DomainMatchLineup } from "../../src/lib/sports-api/types.ts";
 import { calculateVerticalPitchCoordinates } from "../../src/app/(main)/temporada/partidos/[id]/tactical-vertical-math.ts";
 
 test("parse365ScoresTacticalLineups maps yardFormation coordinates, ratings, and Sporting cutouts", () => {
@@ -51,8 +54,8 @@ test("parse365ScoresTacticalLineups maps yardFormation coordinates, ratings, and
       },
     },
     members: [
-      { id: 1, athleteId: 101, name: "Marc Vidal", jerseyNumber: 25 },
-      { id: 2, athleteId: 102, name: "Miki Codina", jerseyNumber: 4 },
+      { id: 1, athleteId: 101, name: "Marc Vidal", jerseyNumber: 25, imageVersion: 17 },
+      { id: 2, athleteId: 102, name: "Miki Codina", jerseyNumber: 4, imageVersion: 3 },
       { id: 3, athleteId: 103, name: "Edgar González", jerseyNumber: 6 },
       { id: 4, athleteId: 104, name: "José Luis Català", jerseyNumber: 27 },
       { id: 5, athleteId: 105, name: "Pipa Ávila", jerseyNumber: 2 },
@@ -82,11 +85,37 @@ test("parse365ScoresTacticalLineups maps yardFormation coordinates, ratings, and
   assert.equal(parsed.away.formation, "5-3-2");
 
   // Home 4-back LB (fieldSide=0) -> left flank (pitchX < 35); RB (fieldSide=100) -> right flank (pitchX > 65)
+  const homeGk = parsed.home.starters[0];
   const homeLb = parsed.home.starters[1];
   const homeRb = parsed.home.starters[4];
+  assert.equal(homeGk.photoUrl, build365ScoresAthletePhotoUrl(101, 17));
   assert.equal(homeLb.rating, 6.4);
+  assert.equal(homeLb.photoUrl, build365ScoresAthletePhotoUrl(102, 3));
   assert.ok(calculateVerticalPitchCoordinates(homeLb.x, homeLb.y).pitchX < 35);
   assert.ok(calculateVerticalPitchCoordinates(homeRb.x, homeRb.y).pitchX > 65);
+
+  const mockRivalLineup: DomainMatchLineup = {
+    teamId: "999",
+    teamName: "CE Sabadell",
+    isSporting: false,
+    formation: "4-4-2",
+    starters: [
+      {
+        id: "esp-1",
+        name: "Marc Vidal",
+        shortName: "M. Vidal",
+        jersey: 25,
+        position: "goalkeeper",
+        positionLabel: "Portero",
+        formationPlace: 1,
+        isStarter: true,
+        photoUrl: null,
+      },
+    ],
+    substitutes: [],
+  };
+  const enrichedRival = enrichLineupPhotosFrom365Scores(mockRivalLineup, sampleGame, "home");
+  assert.equal(enrichedRival?.starters[0].photoUrl, build365ScoresAthletePhotoUrl(101, 17));
 
   // Away 5-back spreads from 0.96 (left) to 0.04 (right) with local Sporting photo paths
   const campos = parsed.away.starters[1];

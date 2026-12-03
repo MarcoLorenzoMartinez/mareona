@@ -96,9 +96,11 @@ describe('Tactical Lineup Fallback Generator', () => {
     assert.ok((byName.get('Enol Prendes')?.x ?? 0) > (byName.get('Hugo Guillamón')?.x ?? 1));
     assert.ok((byName.get('Hugo Guillamón')?.x ?? 0) > (byName.get('Mamadou Loum')?.x ?? 1));
 
-    // Forwards on top row (y = 0.88): Mata, Sarco
+    // Forwards on top row (y = 0.88): Mata, Sarco seated centrally (0.68 and 0.32, not wide 0.88/0.12)
     assert.equal(byName.get('Mata')?.y, 0.88);
     assert.equal(byName.get('Alejo Sarco')?.y, 0.88);
+    assert.equal(byName.get('Mata')?.x, 0.68);
+    assert.equal(byName.get('Alejo Sarco')?.x, 0.32);
   });
 
   it('rescues legacy cached starters with inverted positions into their true tactical rows', () => {

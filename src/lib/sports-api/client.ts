@@ -38,8 +38,10 @@ import {
 } from "./espn.ts";
 import { ensureUniqueShotIds, fetchFotMobAdvancedStats } from "./fotmob.ts";
 import {
+  enrichLineupPhotosFrom365Scores,
   fetch365ScoresGameForMatch,
   parse365ScoresTacticalLineups,
+  type Scores365GameDetail,
   type TacticalLineupEnrichOptions,
 } from "./scores365.ts";
 import { parse365ScoresPlayerStatsRecord } from "./scores365-player-stats.ts";
@@ -588,18 +590,24 @@ const memoryCachedMatchDetails = new Map<
   { data: DomainMatchDetail; expiresAt: number }
 >();
 
+const ENRICHMENT_365_VERSION = 2;
+
 async function fetch365ScoresEnrichment(
   kickoffAt: string,
   homeTeamName: string,
   awayTeamName: string,
   options: TacticalLineupEnrichOptions
-) {
+): Promise<{
+  readonly game: Scores365GameDetail | null;
+  readonly tacticalLineups: DomainMatchDetail["tacticalLineups"];
+  readonly playerStats: DomainMatchDetail["playerStats"];
+}> {
   const game = await fetch365ScoresGameForMatch(kickoffAt, homeTeamName, awayTeamName);
-  if (!game) return { tacticalLineups: null, playerStats: null };
+  if (!game) return { game: null, tacticalLineups: null, playerStats: null };
   const tacticalLineups = parse365ScoresTacticalLineups(game, options);
   const rawPlayerStats = parse365ScoresPlayerStatsRecord(game);
   const playerStats = Object.keys(rawPlayerStats).length > 0 ? rawPlayerStats : null;
-  return { tacticalLineups, playerStats };
+  return { game, tacticalLineups, playerStats };
 }
 
 export async function fetchMatchDetail(
@@ -623,16 +631,23 @@ export async function fetchMatchDetail(
       const hasLineups = Boolean(
         cached.homeLineup?.starters.length || cached.awayLineup?.starters.length
       );
-      const needsTacticalEnrichment =
-        cached.tacticalLineups === undefined &&
+      const needsVersioned365Refresh =
+        hasLineups &&
+        cached.status !== "scheduled" &&
         !cached.advancedStats?.tacticalLineups &&
-        hasLineups &&
-        cached.status !== "scheduled";
+        (cached.enrichmentVersion ?? 0) < ENRICHMENT_365_VERSION;
+      const needsTacticalEnrichment =
+        needsVersioned365Refresh ||
+        (cached.tacticalLineups === undefined &&
+          !cached.advancedStats?.tacticalLineups &&
+          hasLineups &&
+          cached.status !== "scheduled");
       const needsPlayerStatsEnrichment =
-        cached.playerStats === undefined &&
-        !cached.advancedStats?.playerStats &&
-        hasLineups &&
-        cached.status !== "scheduled";
+        needsVersioned365Refresh ||
+        (cached.playerStats === undefined &&
+          !cached.advancedStats?.playerStats &&
+          hasLineups &&
+          cached.status !== "scheduled");
       const needs365Enrichment = needsTacticalEnrichment || needsPlayerStatsEnrichment;
 
       if (needs365Enrichment || (cached.advancedStats === undefined && cached.status === "finished")) {
@@ -654,6 +669,7 @@ export async function fetchMatchDetail(
                   }
                 )
               : Promise.resolve({
+                  game: null,
                   tacticalLineups: cached.tacticalLineups ?? null,
                   playerStats: cached.playerStats ?? null,
                 }),
@@ -665,13 +681,23 @@ export async function fetchMatchDetail(
             enrichment365.playerStats ||
             cached.status === "finished"
           ) {
+            const enrichedHomeLineup = enrichment365.game
+              ? enrichLineupPhotosFrom365Scores(cached.homeLineup, enrichment365.game, "home")
+              : cached.homeLineup;
+            const enrichedAwayLineup = enrichment365.game
+              ? enrichLineupPhotosFrom365Scores(cached.awayLineup, enrichment365.game, "away")
+              : cached.awayLineup;
+
             const enriched: DomainMatchDetail = {
               ...cached,
+              homeLineup: enrichedHomeLineup,
+              awayLineup: enrichedAwayLineup,
               ...(advanced !== undefined ? { advancedStats: advanced } : {}),
               ...(needsTacticalEnrichment
                 ? {
                     tacticalLineups:
                       enrichment365.tacticalLineups ??
+                      cached.tacticalLineups ??
                       (cached.status === "finished" ? null : undefined),
                   }
                 : {}),
@@ -679,8 +705,12 @@ export async function fetchMatchDetail(
                 ? {
                     playerStats:
                       enrichment365.playerStats ??
+                      cached.playerStats ??
                       (cached.status === "finished" ? null : undefined),
                   }
+                : {}),
+              ...(needs365Enrichment && cached.status === "finished"
+                ? { enrichmentVersion: ENRICHMENT_365_VERSION }
                 : {}),
             };
             await setCachedPayload(
@@ -746,18 +776,31 @@ export async function fetchMatchDetail(
                 awayIsSporting: detail.awayTeam.isSporting,
               }
             )
-          : Promise.resolve({ tacticalLineups: null, playerStats: null }),
+          : Promise.resolve({ game: null, tacticalLineups: null, playerStats: null }),
       ]);
 
       const advancedStats =
         advancedResult.status === "fulfilled" ? advancedResult.value : null;
+      const enrichmentGame =
+        enrichmentResult.status === "fulfilled" ? enrichmentResult.value.game : null;
       const tacticalLineups =
         enrichmentResult.status === "fulfilled" ? enrichmentResult.value.tacticalLineups : null;
       const playerStats =
         enrichmentResult.status === "fulfilled" ? enrichmentResult.value.playerStats : null;
 
+      const baseDetail =
+        isTimeConfirmedFromSeason === false ? { ...detail, isTimeConfirmed: false } : detail;
+      const homeLineup = enrichmentGame
+        ? enrichLineupPhotosFrom365Scores(baseDetail.homeLineup, enrichmentGame, "home")
+        : baseDetail.homeLineup;
+      const awayLineup = enrichmentGame
+        ? enrichLineupPhotosFrom365Scores(baseDetail.awayLineup, enrichmentGame, "away")
+        : baseDetail.awayLineup;
+
       const finalDetail: DomainMatchDetail = {
-        ...(isTimeConfirmedFromSeason === false ? { ...detail, isTimeConfirmed: false } : detail),
+        ...baseDetail,
+        homeLineup,
+        awayLineup,
         ...(tacticalLineups
           ? { tacticalLineups }
           : detail.status === "finished"
@@ -768,6 +811,7 @@ export async function fetchMatchDetail(
           : detail.status === "finished"
           ? { playerStats: null }
           : {}),
+        ...(detail.status === "finished" ? { enrichmentVersion: ENRICHMENT_365_VERSION } : {}),
         advancedStats,
       };
 

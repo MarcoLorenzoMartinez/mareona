@@ -16,9 +16,12 @@ const Y_STRIKERS = 0.88;
 /**
  * Generates normalized lateral X positions for a row of N players ordered left-to-right.
  * Pitch coordinate convention maps x ~ 0.88..0.96 to left flank and x ~ 0.04..0.12 to right flank.
+ * Central 2-player and 3-player rows use narrower spans so strikers/pivots sit inside the flanks.
  */
 function getRowXPositions(count: number): number[] {
   if (count <= 1) return [0.5];
+  if (count === 2) return [0.68, 0.32];
+  if (count === 3) return [0.76, 0.5, 0.24];
   const minX = count >= 5 ? 0.04 : 0.12;
   const maxX = count >= 5 ? 0.96 : 0.88;
   const step = (maxX - minX) / (count - 1);

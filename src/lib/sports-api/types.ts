@@ -583,6 +583,7 @@ export interface DomainMatchDetail {
     readonly away: DomainTacticalLineup;
   } | null;
   readonly playerStats?: Readonly<Record<string, DomainPlayerMatchStats>> | null;
+  readonly enrichmentVersion?: number;
   readonly advancedStats?: DomainAdvancedStats | null;
 }
 

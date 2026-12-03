@@ -63,10 +63,12 @@ const scores365CompetitorSchema = z.object({
 
 const scores365MemberMetaSchema = z.object({
   id: z.number().nullable().optional(),
+  competitorId: z.number().nullable().optional(),
   athleteId: z.number().nullable().optional(),
   name: z.string().nullable().optional(),
   shortName: z.string().nullable().optional(),
   jerseyNumber: z.union([z.number(), z.string()]).nullable().optional(),
+  imageVersion: z.number().nullable().optional(),
 });
 
 const scores365EventSchema = z.object({
@@ -174,14 +176,28 @@ function isSameMatchFixture(
   return candTokens.some((token) => targetTokens.has(token));
 }
 
+/**
+ * Builds a public 365Scores athlete portrait PNG URL.
+ */
+export function build365ScoresAthletePhotoUrl(
+  athleteId: number,
+  imageVersion: number = 1
+): string {
+  return `https://imagecache.365scores.com/image/upload/f_png,w_120,h_120,c_limit,q_auto:eco,dpr_2/v${imageVersion}/Athletes/${athleteId}`;
+}
+
 function resolveStarterPhotoUrl(
   name: string,
   shirtNumber: string,
   isSporting: boolean,
+  meta?: Scores365MemberMeta,
   espnStarters?: readonly DomainLineupPlayer[]
 ): string {
   if (isSporting && shirtNumber) {
     return `/images/players/${shirtNumber}.png`;
+  }
+  if (meta?.athleteId && meta.imageVersion && meta.imageVersion > 0) {
+    return build365ScoresAthletePhotoUrl(meta.athleteId, meta.imageVersion);
   }
   if (!espnStarters || espnStarters.length === 0) return "";
 
@@ -256,7 +272,13 @@ function mapCompetitorToTacticalLineup(
       shirtNumber: shirt,
       x,
       y,
-      photoUrl: resolveStarterPhotoUrl(norm.name || rawName, shirt, isSporting, espnStarters),
+      photoUrl: resolveStarterPhotoUrl(
+        norm.name || rawName,
+        shirt,
+        isSporting,
+        meta,
+        espnStarters
+      ),
       rating,
     };
   });
@@ -306,6 +328,57 @@ export function parse365ScoresTacticalLineups(
 
   if (!home || !away) return null;
   return { home, away };
+}
+
+/**
+ * Enriches DomainMatchLineup starters and substitutes with 365Scores athlete photos
+ * whenever ESPN lacks player headshots (e.g. rival LaLiga 2 / Copa del Rey squads).
+ */
+export function enrichLineupPhotosFrom365Scores<
+  T extends { readonly starters: readonly DomainLineupPlayer[]; readonly substitutes: readonly DomainLineupPlayer[]; readonly isSporting: boolean } | null,
+>(
+  lineup: T,
+  game: Scores365GameDetail,
+  side: "home" | "away"
+): T {
+  if (!lineup) return lineup;
+  const competitor = side === "home" ? game.homeCompetitor : game.awayCompetitor;
+  const membersMap = new Map<number, Scores365MemberMeta>();
+  for (const m of game.members ?? []) {
+    if (typeof m.id === "number") {
+      membersMap.set(m.id, m);
+    }
+  }
+
+  const candidateMetas = (competitor.lineups?.members ?? [])
+    .map((lm) => membersMap.get(lm.id))
+    .filter((m): m is Scores365MemberMeta => Boolean(m && m.athleteId && m.imageVersion && m.imageVersion > 0));
+
+  if (candidateMetas.length === 0) return lineup;
+
+  const enrichPlayer = (player: DomainLineupPlayer): DomainLineupPlayer => {
+    if (player.photoUrl || lineup.isSporting) return player;
+    const lowerName = player.name.toLowerCase();
+    const meta = candidateMetas.find(
+      (m) =>
+        (player.jersey !== null &&
+          m.jerseyNumber !== null &&
+          m.jerseyNumber !== undefined &&
+          String(m.jerseyNumber) === String(player.jersey)) ||
+        (m.name && m.name.toLowerCase() === lowerName)
+    );
+    if (!meta?.athleteId) return player;
+    return {
+      ...player,
+      photoUrl: build365ScoresAthletePhotoUrl(meta.athleteId, meta.imageVersion ?? 1),
+    };
+  };
+
+  return {
+    ...lineup,
+    starters: lineup.starters.map(enrichPlayer),
+    substitutes: lineup.substitutes.map(enrichPlayer),
+  };
 }
 
 /**
