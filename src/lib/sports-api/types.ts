@@ -1943,3 +1943,43 @@ export function groupSquadByPosition(
   };
 }
 
+/**
+ * Normalizes player height strings (e.g. "6' 3\"", "1.90 m", "190 cm") into centimeters ("191 cm").
+ *
+ * @param rawHeight Raw height string from sports API.
+ * @returns Formatted height in centimeters (e.g. "191 cm") or null if unparseable.
+ */
+export function formatHeightToCm(rawHeight?: string | null): string | null {
+  if (!rawHeight) return null;
+  const trimmed = rawHeight.trim();
+  if (!trimmed) return null;
+
+  const imperialMatch = trimmed.match(/^(\d+)\s*['’]\s*(\d+)?\s*["”]?$/);
+  if (imperialMatch) {
+    const feet = parseInt(imperialMatch[1] ?? "0", 10);
+    const inches = parseInt(imperialMatch[2] ?? "0", 10);
+    if (!Number.isNaN(feet) && !Number.isNaN(inches) && feet > 0) {
+      const cm = Math.round((feet * 12 + inches) * 2.54);
+      return `${cm} cm`;
+    }
+  }
+
+  const metersMatch = trimmed.match(/^(\d+(?:[.,]\d+)?)\s*m$/i);
+  if (metersMatch) {
+    const meters = parseFloat((metersMatch[1] ?? "0").replace(",", "."));
+    if (Number.isFinite(meters) && meters > 0 && meters < 3) {
+      return `${Math.round(meters * 100)} cm`;
+    }
+  }
+
+  const cmMatch = trimmed.match(/^(\d+)\s*(?:cm)?$/i);
+  if (cmMatch) {
+    const cm = parseInt(cmMatch[1] ?? "0", 10);
+    if (cm >= 120 && cm <= 240) {
+      return `${cm} cm`;
+    }
+  }
+
+  return trimmed;
+}
+

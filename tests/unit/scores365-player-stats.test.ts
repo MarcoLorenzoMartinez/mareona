@@ -9,6 +9,7 @@ import {
   type Scores365GameDetail,
 } from "../../src/lib/sports-api/scores365.ts";
 import { lookupPlayerStats } from "../../src/lib/sports-api/player-stats-matcher.ts";
+import { formatHeightToCm } from "../../src/lib/sports-api/types.ts";
 
 const sampleGame: Scores365GameDetail = {
   id: 4751335,
@@ -181,4 +182,12 @@ test("extractPlayerMatchLogFrom365ScoresGame maps starter, sub without rating, u
   assert.ok(alexDiegoLog);
   assert.equal(alexDiegoLog.playedInMatch, false);
   assert.equal(alexDiegoLog.minutesPlayed, 0);
+});
+
+test("formatHeightToCm converts imperial and metric heights to centimeters", () => {
+  assert.equal(formatHeightToCm(`6' 3"`), "191 cm");
+  assert.equal(formatHeightToCm("5' 10\""), "178 cm");
+  assert.equal(formatHeightToCm("1.90 m"), "190 cm");
+  assert.equal(formatHeightToCm("185 cm"), "185 cm");
+  assert.equal(formatHeightToCm(null), null);
 });

@@ -4,6 +4,7 @@ import type { DomainPlayerProfile } from "@/lib/sports-api/fotmob-player-profile
 import { PlayerPhoto } from "@/components/media/player-photo";
 import { PlayerAvatarFallback } from "@/components/media/player-avatar-fallback";
 import { translateCountryName } from "@/lib/sports-api/fotmob-player-stats-translations";
+import { formatHeightToCm } from "@/lib/sports-api/types";
 import { getDictionary } from "@/i18n";
 
 interface PlayerProfileHeroProps {
@@ -15,7 +16,7 @@ export function PlayerProfileHero({ player, profile }: PlayerProfileHeroProps) {
   const dict = getDictionary();
   const bio = profile?.biometrics;
   const dorsal = player.shirtNumber ?? profile?.shirtNumber;
-  const height = bio?.height ?? player.height;
+  const height = formatHeightToCm(bio?.height ?? player.height);
   const age = bio?.age ?? player.age;
   const countryName = bio?.country ?? (player.nationality ? translateCountryName(player.nationality) : null);
 

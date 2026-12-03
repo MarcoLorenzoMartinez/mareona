@@ -16,6 +16,7 @@ import {
   mapEspnPosition,
   mapPositionToLabel,
   mapPositionToShort,
+  formatHeightToCm,
 } from "./types.ts";
 import { hydrateMatchDetailCrests, resolveTeamCrestUrl } from "./team-crests.ts";
 
@@ -724,7 +725,7 @@ export function transformEspnAthlete(athlete: EspnAthlete): DomainPlayer {
     nationality: athlete.citizenship ?? null,
     flagUrl: athlete.flag?.href ?? null,
     photoUrl,
-    height: athlete.displayHeight ?? null,
+    height: formatHeightToCm(athlete.displayHeight),
     weight: athlete.displayWeight ?? null,
     stats: {
       appearances,
