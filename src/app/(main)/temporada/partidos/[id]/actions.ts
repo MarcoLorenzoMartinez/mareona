@@ -1,12 +1,12 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { fetchMatchDetail } from "@/lib/sports-api/client";
 import type { DomainMatchDetail } from "@/lib/sports-api/types";
 
 /**
  * Server Action to fetch live match updates.
- * Leverages the Supabase 15-second TTL cache for matches currently in play.
+ * Uses the cookie-free client so public L2 cache reads never fail on expired user JWTs.
  *
  * @param matchId External match identifier.
  * @returns Latest DomainMatchDetail or null.
@@ -14,6 +14,6 @@ import type { DomainMatchDetail } from "@/lib/sports-api/types";
 export async function getLiveMatchUpdate(
   matchId: string
 ): Promise<DomainMatchDetail | null> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   return fetchMatchDetail(matchId, supabase);
 }

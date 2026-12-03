@@ -6,6 +6,8 @@ const homeSource = readFileSync(new URL("../../src/app/(main)/page.tsx", import.
 const loadingSource = readFileSync(new URL("../../src/app/(main)/loading.tsx", import.meta.url), "utf8");
 const partidosSource = readFileSync(new URL("../../src/app/(main)/temporada/partidos/page.tsx", import.meta.url), "utf8");
 const partidosLoadingSource = readFileSync(new URL("../../src/app/(main)/temporada/partidos/loading.tsx", import.meta.url), "utf8");
+const matchDetailSource = readFileSync(new URL("../../src/app/(main)/temporada/partidos/[id]/page.tsx", import.meta.url), "utf8");
+const matchDetailActionsSource = readFileSync(new URL("../../src/app/(main)/temporada/partidos/[id]/actions.ts", import.meta.url), "utf8");
 
 describe("Home page freshness", () => {
   it("is not frozen by the Next.js cache, so the hero never shows a stale match", () => {
@@ -51,5 +53,15 @@ describe("Season matches page freshness", () => {
 
   it("ships a skeleton fallback while the dynamic matches list resolves", () => {
     assert.match(partidosLoadingSource, /aria-busy="true"/);
+  });
+});
+
+describe("Match detail freshness and L2 cache wiring", () => {
+  it("reads the shared L2 sports cache via createPublicClient() in page and live action", () => {
+    assert.match(matchDetailSource, /createPublicClient\(\)/);
+    assert.match(matchDetailSource, /fetchMatchDetail\(id,\s*supabase\)/);
+    assert.match(matchDetailSource, /fetchNextFixture\(supabase\)/);
+    assert.match(matchDetailActionsSource, /createPublicClient\(\)/);
+    assert.match(matchDetailActionsSource, /fetchMatchDetail\(matchId,\s*supabase\)/);
   });
 });

@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { fetchMatchDetail, fetchNextFixture } from "@/lib/sports-api/client";
+import { createPublicClient } from "@/lib/supabase/public";
 import { findRivalH2H } from "@/lib/historical/rivals-service";
 import { getDictionary } from "@/i18n";
 import { MatchDetailView } from "./match-detail-view";
@@ -15,7 +16,8 @@ export async function generateMetadata({
   params,
 }: MatchDetailPageProps): Promise<Metadata> {
   const { id } = await params;
-  const match = await fetchMatchDetail(id);
+  const supabase = createPublicClient();
+  const match = await fetchMatchDetail(id, supabase);
   const dict = getDictionary();
 
   if (!match) {
@@ -50,9 +52,10 @@ async function MatchDetailContent({ params }: MatchDetailPageProps) {
   await connection();
 
   const dict = getDictionary();
+  const supabase = createPublicClient();
   const [match, nextFixture] = await Promise.all([
-    fetchMatchDetail(id),
-    fetchNextFixture(),
+    fetchMatchDetail(id, supabase),
+    fetchNextFixture(supabase),
   ]);
 
   if (!match) {

@@ -3,7 +3,6 @@ import { parseFotMobPlayerStats, parseFotMobGoalAssists, type FotMobRawPlayerSta
 import { parseFotMobTacticalLineups, type FotMobRawLineupPayload } from "./fotmob-lineup-parser.ts";
 
 const FOTMOB_SPORTING_ID = 9869;
-const FOTMOB_HEADERS = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36" };
 
 interface FotMobRawShot {
   readonly id?: number; readonly eventType: string; readonly isGoal?: boolean;
@@ -158,50 +157,12 @@ export function transformFotMobAdvancedStats(
   };
 }
 
-export async function fetchFotMobAdvancedStats(
-  kickoffAt: string,
-  homeTeamName: string,
-  awayTeamName: string
-): Promise<DomainAdvancedStats | null> {
-  try {
-    const teamRes = await fetch(`https://www.fotmob.com/api/data/teams?id=${FOTMOB_SPORTING_ID}`, {
-      headers: FOTMOB_HEADERS,
-      next: { revalidate: 15 },
-    });
-    if (!teamRes.ok) return null;
-
-    type FixtureItem = { id: number; home?: { id: number; name?: string }; away?: { id: number; name?: string }; status?: { utcTime?: string } };
-    const teamData = (await teamRes.json()) as { fixtures?: { allFixtures?: { fixtures?: ReadonlyArray<FixtureItem> } } };
-
-    const targetDate = kickoffAt.slice(0, 10);
-    const fixtures = teamData.fixtures?.allFixtures?.fixtures ?? [];
-    const match = fixtures.find((f) => {
-      const fDate = f.status?.utcTime?.slice(0, 10);
-      if (fDate === targetDate) return true;
-      const hName = (f.home?.name ?? "").toLowerCase();
-      const aName = (f.away?.name ?? "").toLowerCase();
-      const targetHome = homeTeamName.toLowerCase();
-      const targetAway = awayTeamName.toLowerCase();
-      return (
-        (targetHome.includes(hName) || hName.includes(targetHome)) &&
-        (targetAway.includes(aName) || aName.includes(targetAway))
-      );
-    });
-
-    if (!match) return null;
-
-    const detailRes = await fetch(`https://www.fotmob.com/api/data/matchDetails?matchId=${match.id}`, {
-      headers: FOTMOB_HEADERS,
-      next: { revalidate: 15 },
-    });
-    if (!detailRes.ok) return null;
-
-    const detailData = (await detailRes.json()) as FotMobRawPayload;
-    const homeId = detailData.general?.homeTeam?.id ?? match.home?.id ?? 0;
-    const awayId = detailData.general?.awayTeam?.id ?? match.away?.id ?? 0;
-
-    return transformFotMobAdvancedStats(detailData, homeId, awayId);
-  } catch {
-    return null;
-  }
+/**
+ * FotMob's `/api/data/teams` and `/api/data/matchDetails` endpoints now reject
+ * unauthenticated server requests with HTTP 401. Returns `null` immediately
+ * so `fetchMatchDetail` does not waste latency on failing requests; historical
+ * snapshots already stored in L2 cache continue to render via `sanitizeMatchDetail`.
+ */
+export async function fetchFotMobAdvancedStats(): Promise<DomainAdvancedStats | null> {
+  return null;
 }

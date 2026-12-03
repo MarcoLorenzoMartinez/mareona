@@ -592,11 +592,7 @@ export async function fetchMatchDetail(
     if (cached) {
       if (cached.advancedStats === undefined && cached.status === "finished") {
         try {
-          const advanced = await fetchFotMobAdvancedStats(
-            cached.kickoffAt,
-            cached.homeTeam.name,
-            cached.awayTeam.name
-          );
+          const advanced = await fetchFotMobAdvancedStats();
           if (advanced) {
             const enriched = { ...cached, advancedStats: advanced };
             await setCachedPayload(
@@ -647,11 +643,7 @@ export async function fetchMatchDetail(
     if (detail) {
       let advancedStats = null;
       try {
-        advancedStats = await fetchFotMobAdvancedStats(
-          detail.kickoffAt,
-          detail.homeTeam.name,
-          detail.awayTeam.name
-        );
+        advancedStats = await fetchFotMobAdvancedStats();
       } catch {
         // Fallback gracefully
       }
