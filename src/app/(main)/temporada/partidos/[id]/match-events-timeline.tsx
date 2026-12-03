@@ -22,6 +22,8 @@ export function MatchEventsTimeline({ match }: MatchEventsTimelineProps) {
 
   const firstHalfEvents = match.events.filter((e) => e.period === 1);
   const secondHalfEvents = match.events.filter((e) => e.period >= 2);
+  const isFinished =
+    match.status === "finished" && match.homeScore !== null && match.awayScore !== null;
 
   return (
     <div className="rounded-xl border border-[var(--border)] bg-white p-6 shadow-2xs">
@@ -32,7 +34,9 @@ export function MatchEventsTimeline({ match }: MatchEventsTimelineProps) {
       <div className="relative">
         {/* Línea central vertical que recorre toda la cronología */}
         <div
-          className="absolute left-1/2 top-2 bottom-2 w-px -translate-x-1/2 bg-[var(--border)]"
+          className={`absolute left-1/2 top-2 w-px -translate-x-1/2 bg-[var(--border)] ${
+            isFinished ? "bottom-3" : "bottom-2"
+          }`}
           aria-hidden="true"
         />
 
@@ -74,6 +78,23 @@ export function MatchEventsTimeline({ match }: MatchEventsTimelineProps) {
               ))}
             </ul>
           </section>
+        )}
+
+        {isFinished && (
+          <div className="relative z-10 mt-6 flex items-center justify-center">
+            <div
+              className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[var(--border)]"
+              aria-hidden="true"
+            />
+            <span className="relative inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 text-[11px] font-sans uppercase tracking-wider shadow-2xs">
+              <span className="font-semibold text-[var(--foreground-muted)]">
+                {t.fullTime}
+              </span>
+              <span className="font-black text-[var(--foreground)] tabular-nums">
+                {match.homeScore} - {match.awayScore}
+              </span>
+            </span>
+          </div>
         )}
       </div>
     </div>

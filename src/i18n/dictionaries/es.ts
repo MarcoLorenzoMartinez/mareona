@@ -107,6 +107,7 @@ export const es = {
         title: "Cronología del Partido",
         firstHalf: "1.ª Parte",
         secondHalf: "2.ª Parte",
+        fullTime: "Final",
         goal: "Gol",
         penalty: "Penalti",
         penaltyMissed: "Penalti fallado",
