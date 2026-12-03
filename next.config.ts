@@ -4,6 +4,8 @@ import { getSecurityHeaders } from "./src/lib/security/headers";
 const nextConfig: NextConfig = {
   /* config options here */
   images: {
+    // Bypass /_next/image so Hobby plan image-transformation limits (HTTP 402) never break crests or stadiums
+    unoptimized: true,
     formats: ["image/avif", "image/webp"],
     qualities: [75, 95],
     remotePatterns: [
