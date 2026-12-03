@@ -74,11 +74,7 @@ export function PlayerMatchRow({ match: m, onSelect }: PlayerMatchRowProps) {
           <span className="text-[10px] font-semibold text-neutral-600 shrink-0">
             {m.isHome ? "(C)" : "(F)"}
           </span>
-          {isCopa && (
-            <span className="rounded-full bg-neutral-200/80 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-neutral-700 shrink-0">
-              Copa
-            </span>
-          )}
+          {isCopa && <span className="sr-only">Copa del Rey</span>}
         </div>
       </div>
 
