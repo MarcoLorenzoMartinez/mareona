@@ -582,6 +582,7 @@ export interface DomainMatchDetail {
     readonly home: DomainTacticalLineup;
     readonly away: DomainTacticalLineup;
   } | null;
+  readonly playerStats?: Readonly<Record<string, DomainPlayerMatchStats>> | null;
   readonly advancedStats?: DomainAdvancedStats | null;
 }
 

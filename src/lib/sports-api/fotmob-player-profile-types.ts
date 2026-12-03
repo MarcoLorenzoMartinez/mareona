@@ -48,6 +48,7 @@ export interface PlayerSeasonMatchLog {
   readonly date: string;
   readonly opponentName: string;
   readonly opponentTeamId: number;
+  readonly opponentCrestUrl?: string | null;
   readonly isHome: boolean;
   readonly homeScore: number;
   readonly awayScore: number;

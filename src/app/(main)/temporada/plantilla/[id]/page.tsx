@@ -61,12 +61,11 @@ async function PlayerDetailContent({ params }: PageProps) {
     player.displayName,
     player.fullName
   );
-  const profile = fotmobId
-    ? await fetchFotMobPlayerProfile(fotmobId, {
-        playerName: player.displayName,
-        shirtNumber: player.shirtNumber,
-      })
-    : null;
+  const profile = await fetchFotMobPlayerProfile(fotmobId ?? 0, {
+    playerName: player.displayName,
+    fullName: player.fullName,
+    shirtNumber: player.shirtNumber,
+  });
 
   const playedMatches = (profile?.recentMatches ?? []).filter((m) => m.playedInMatch);
   const matchesPlayed =
@@ -117,11 +116,11 @@ async function PlayerDetailContent({ params }: PageProps) {
       />
 
       {/* 4. Historial de partidos de la temporada con modal interactivo */}
-      {profile && profile.recentMatches.length > 0 && fotmobId && (
+      {profile && profile.recentMatches.length > 0 && (
         <PlayerMatchesHistory
           matches={profile.recentMatches}
           player={player}
-          fotmobPlayerId={fotmobId}
+          fotmobPlayerId={fotmobId ?? 0}
         />
       )}
     </div>

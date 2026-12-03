@@ -14,6 +14,10 @@ const SCORES365_HEADERS = {
   Accept: "application/json, text/plain, */*",
 };
 
+const GAME_CACHE_TTL_MS = 30 * 60 * 1000;
+const FINISHED_GAME_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SEASON_GAMES_CACHE_TTL_MS = 15 * 60 * 1000;
+
 const scores365YardFormationSchema = z.object({
   line: z.number().optional(),
   fieldPosition: z.number().optional(),
@@ -21,16 +25,32 @@ const scores365YardFormationSchema = z.object({
   fieldSide: z.number(),
 });
 
+const scores365PlayerStatSchema = z.object({
+  type: z.number(),
+  value: z.union([z.string(), z.number()]).transform(String),
+  name: z.string().optional(),
+});
+
 const scores365LineupMemberSchema = z.object({
   id: z.number(),
   status: z.number().optional(),
   ranking: z.number().nullable().optional(),
+  position: z
+    .object({
+      id: z.number().optional(),
+      name: z.string().optional(),
+      shortName: z.string().optional(),
+    })
+    .optional(),
   yardFormation: scores365YardFormationSchema.optional(),
+  stats: z.array(scores365PlayerStatSchema).optional(),
 });
 
 const scores365CompetitorSchema = z.object({
   id: z.number(),
   name: z.string().optional(),
+  score: z.number().nullable().optional(),
+  imageVersion: z.number().optional(),
   lineups: z
     .object({
       formation: z.string().optional(),
@@ -47,29 +67,58 @@ const scores365MemberMetaSchema = z.object({
   jerseyNumber: z.union([z.number(), z.string()]).optional(),
 });
 
+const scores365EventSchema = z.object({
+  playerId: z.number().optional(),
+  extraPlayers: z.array(z.number()).optional(),
+  gameTime: z.number().optional(),
+  eventType: z
+    .object({
+      id: z.number().optional(),
+      name: z.string().optional(),
+    })
+    .optional(),
+});
+
 const scores365GameDetailSchema = z.object({
   game: z.object({
     id: z.number(),
+    startTime: z.string().optional(),
+    competitionDisplayName: z.string().optional(),
+    statusGroup: z.number().optional(),
     homeCompetitor: scores365CompetitorSchema,
     awayCompetitor: scores365CompetitorSchema,
     members: z.array(scores365MemberMetaSchema).optional(),
+    events: z.array(scores365EventSchema).optional(),
+  }),
+});
+
+const scores365FeedGameSchema = z.object({
+  id: z.number(),
+  startTime: z.string(),
+  competitionDisplayName: z.string().optional(),
+  statusGroup: z.number().optional(),
+  homeCompetitor: z.object({
+    id: z.number(),
+    name: z.string().optional(),
+    score: z.number().nullable().optional(),
+    imageVersion: z.number().optional(),
+  }),
+  awayCompetitor: z.object({
+    id: z.number(),
+    name: z.string().optional(),
+    score: z.number().nullable().optional(),
+    imageVersion: z.number().optional(),
   }),
 });
 
 const scores365GamesFeedSchema = z.object({
-  games: z
-    .array(
-      z.object({
-        id: z.number(),
-        startTime: z.string(),
-        homeCompetitor: z.object({ id: z.number(), name: z.string().optional() }),
-        awayCompetitor: z.object({ id: z.number(), name: z.string().optional() }),
-      })
-    )
-    .optional(),
+  games: z.array(scores365FeedGameSchema).optional(),
 });
 
 export type Scores365GameDetail = z.infer<typeof scores365GameDetailSchema>["game"];
+export type Scores365FeedGame = z.infer<typeof scores365FeedGameSchema>;
+export type Scores365LineupMember = z.infer<typeof scores365LineupMemberSchema>;
+export type Scores365MemberMeta = z.infer<typeof scores365MemberMetaSchema>;
 
 export interface TacticalLineupEnrichOptions {
   readonly homeStarters?: readonly DomainLineupPlayer[];
@@ -78,6 +127,9 @@ export interface TacticalLineupEnrichOptions {
   readonly awayIsSporting?: boolean;
 }
 
+const memoryGameCache = new Map<number, { data: Scores365GameDetail; expiresAt: number }>();
+let memorySeasonGamesCache: { data: readonly Scores365FeedGame[]; expiresAt: number } | null = null;
+
 function normalizeTeamTokens(name: string): string[] {
   return name
     .normalize("NFD")
@@ -85,7 +137,10 @@ function normalizeTeamTokens(name: string): string[] {
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((t) => t.length >= 3 && !["real", "club", "futbol", "deportivo", "sporting"].includes(t));
+    .filter(
+      (t) =>
+        t.length >= 3 && !["real", "club", "futbol", "deportivo", "sporting"].includes(t)
+    );
 }
 
 function isSameMatchFixture(
@@ -138,13 +193,13 @@ function resolveStarterPhotoUrl(
 
 function mapCompetitorToTacticalLineup(
   competitor: z.infer<typeof scores365CompetitorSchema>,
-  membersMap: ReadonlyMap<number, z.infer<typeof scores365MemberMetaSchema>>,
+  membersMap: ReadonlyMap<number, Scores365MemberMeta>,
   isSporting: boolean,
   espnStarters?: readonly DomainLineupPlayer[]
 ): DomainTacticalLineup | null {
   const rawMembers = competitor.lineups?.members ?? [];
   const startersWithYard = rawMembers.filter(
-    (m): m is z.infer<typeof scores365LineupMemberSchema> & {
+    (m): m is Scores365LineupMember & {
       readonly yardFormation: z.infer<typeof scores365YardFormationSchema>;
     } => m.status === 1 && Boolean(m.yardFormation)
   );
@@ -215,7 +270,7 @@ export function parse365ScoresTacticalLineups(
   game: Scores365GameDetail,
   options?: TacticalLineupEnrichOptions
 ): { readonly home: DomainTacticalLineup; readonly away: DomainTacticalLineup } | null {
-  const membersMap = new Map<number, z.infer<typeof scores365MemberMetaSchema>>();
+  const membersMap = new Map<number, Scores365MemberMeta>();
   for (const m of game.members ?? []) {
     membersMap.set(m.id, m);
   }
@@ -243,21 +298,93 @@ export function parse365ScoresTacticalLineups(
 }
 
 /**
- * Fetches exact tactical lineup coordinates (yardFormation) and per-match ratings
- * from 365Scores' public web feed for a Real Sporting fixture.
- *
- * @param kickoffAt Match kickoff ISO timestamp.
- * @param homeTeamName Normalized home team name.
- * @param awayTeamName Normalized away team name.
- * @param options Optional ESPN starter rosters for photoUrl inheritance.
- * @returns Tactical lineups for home and away teams, or null if unavailable.
+ * Fetches all finished official 2026/27 Real Sporting games from 365Scores.
+ * Excludes pre-season friendlies and caches briefly in memory.
  */
-export async function fetch365ScoresTacticalLineups(
+export async function fetch365ScoresSportingSeasonGames(): Promise<readonly Scores365FeedGame[]> {
+  const now = Date.now();
+  if (memorySeasonGamesCache && memorySeasonGamesCache.expiresAt > now) {
+    return memorySeasonGamesCache.data;
+  }
+
+  try {
+    const res = await fetch(
+      `${SCORES365_BASE_URL}/web/games/results/?appTypeId=5&langId=14&competitors=${SCORES365_SPORTING_ID}`,
+      {
+        headers: SCORES365_HEADERS,
+        next: { revalidate: 900 },
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!res.ok) return [];
+
+    const parsed = scores365GamesFeedSchema.safeParse(await res.json());
+    if (!parsed.success) return [];
+
+    const official = (parsed.data.games ?? [])
+      .filter((g) => {
+        const comp = (g.competitionDisplayName ?? "").toLowerCase();
+        const isFriendly = comp.includes("amistoso") || comp.includes("friendly");
+        return !isFriendly && g.startTime >= "2026-08-01";
+      })
+      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
+
+    memorySeasonGamesCache = {
+      data: official,
+      expiresAt: now + SEASON_GAMES_CACHE_TTL_MS,
+    };
+    return official;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Fetches a single 365Scores game detail payload with in-memory caching.
+ */
+export async function fetch365ScoresGameDetail(
+  gameId: number
+): Promise<Scores365GameDetail | null> {
+  const now = Date.now();
+  const cached = memoryGameCache.get(gameId);
+  if (cached && cached.expiresAt > now) {
+    return cached.data;
+  }
+
+  try {
+    const res = await fetch(
+      `${SCORES365_BASE_URL}/web/game/?appTypeId=5&langId=14&gameId=${gameId}`,
+      {
+        headers: SCORES365_HEADERS,
+        next: { revalidate: 3600 },
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!res.ok) return null;
+
+    const parsed = scores365GameDetailSchema.safeParse(await res.json());
+    if (!parsed.success) return null;
+
+    const game = parsed.data.game;
+    const isFinished = game.statusGroup === 4;
+    memoryGameCache.set(gameId, {
+      data: game,
+      expiresAt: now + (isFinished ? FINISHED_GAME_CACHE_TTL_MS : GAME_CACHE_TTL_MS),
+    });
+    return game;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Finds and fetches the matching 365Scores game detail for a Real Sporting fixture.
+ */
+export async function fetch365ScoresGameForMatch(
   kickoffAt: string,
   homeTeamName: string,
-  awayTeamName: string,
-  options?: TacticalLineupEnrichOptions
-): Promise<{ readonly home: DomainTacticalLineup; readonly away: DomainTacticalLineup } | null> {
+  awayTeamName: string
+): Promise<Scores365GameDetail | null> {
   try {
     const feedUrls = [
       `${SCORES365_BASE_URL}/web/games/results/?appTypeId=5&langId=14&competitors=${SCORES365_SPORTING_ID}`,
@@ -297,22 +424,29 @@ export async function fetch365ScoresTacticalLineups(
     }
 
     if (!matchedGameId) return null;
-
-    const detailRes = await fetch(
-      `${SCORES365_BASE_URL}/web/game/?appTypeId=5&langId=14&gameId=${matchedGameId}`,
-      {
-        headers: SCORES365_HEADERS,
-        cache: "no-store",
-        signal: AbortSignal.timeout(4500),
-      }
-    );
-    if (!detailRes.ok) return null;
-
-    const parsedGame = scores365GameDetailSchema.safeParse(await detailRes.json());
-    if (!parsedGame.success) return null;
-
-    return parse365ScoresTacticalLineups(parsedGame.data.game, options);
+    return await fetch365ScoresGameDetail(matchedGameId);
   } catch {
     return null;
   }
+}
+
+/**
+ * Fetches exact tactical lineup coordinates (yardFormation) and per-match ratings
+ * from 365Scores' public web feed for a Real Sporting fixture.
+ *
+ * @param kickoffAt Match kickoff ISO timestamp.
+ * @param homeTeamName Normalized home team name.
+ * @param awayTeamName Normalized away team name.
+ * @param options Optional ESPN starter rosters for photoUrl inheritance.
+ * @returns Tactical lineups for home and away teams, or null if unavailable.
+ */
+export async function fetch365ScoresTacticalLineups(
+  kickoffAt: string,
+  homeTeamName: string,
+  awayTeamName: string,
+  options?: TacticalLineupEnrichOptions
+): Promise<{ readonly home: DomainTacticalLineup; readonly away: DomainTacticalLineup } | null> {
+  const game = await fetch365ScoresGameForMatch(kickoffAt, homeTeamName, awayTeamName);
+  if (!game) return null;
+  return parse365ScoresTacticalLineups(game, options);
 }

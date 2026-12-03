@@ -30,7 +30,13 @@ export function PlayerMatchesHistory({
     setMatchStats(null);
 
     try {
-      const data = await getPlayerMatchStatsAction(m.matchId, fotmobPlayerId, player.displayName);
+      const data = await getPlayerMatchStatsAction(
+        m.matchId,
+        fotmobPlayerId,
+        player.displayName,
+        player.shirtNumber,
+        player.fullName
+      );
       setMatchStats(data);
     } catch {
       setMatchStats(null);

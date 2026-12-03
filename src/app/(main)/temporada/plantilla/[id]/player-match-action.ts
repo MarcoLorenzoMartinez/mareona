@@ -6,18 +6,20 @@ import type { DomainPlayerMatchStats } from "@/lib/sports-api/types";
 /**
  * Server Action: Fetches detailed individual match statistics for a player in a specific match.
  *
- * @param matchId FotMob match identifier.
- * @param playerId FotMob player identifier.
- * @param playerName Player display name fallback for stats lookup.
+ * @param matchId 365Scores/match identifier.
+ * @param playerId FotMob player identifier (retained for caller compatibility).
+ * @param playerName Player display name for stats lookup.
+ * @param shirtNumber Optional jersey number for disambiguation.
+ * @param fullName Optional full federative name for disambiguation.
  * @returns DomainPlayerMatchStats or null if stats are unavailable.
  */
 export async function getPlayerMatchStatsAction(
   matchId: number,
   playerId: number,
-  playerName?: string
+  playerName?: string,
+  shirtNumber?: number | null,
+  fullName?: string | null
 ): Promise<DomainPlayerMatchStats | null> {
-  void matchId;
   void playerId;
-  void playerName;
-  return fetchPlayerSingleMatchStats();
+  return fetchPlayerSingleMatchStats(matchId, playerName, shirtNumber, fullName);
 }

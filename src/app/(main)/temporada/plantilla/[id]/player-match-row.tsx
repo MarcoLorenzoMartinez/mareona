@@ -21,9 +21,10 @@ export function PlayerMatchRow({ match: m, onSelect }: PlayerMatchRowProps) {
     : "";
   const badge = m.rating !== null ? getRatingBadgeStyle(m.rating) : null;
   const opponentCrestUrl =
-    m.opponentTeamId > 0
+    m.opponentCrestUrl ??
+    (m.opponentTeamId > 0
       ? `https://images.fotmob.com/image_resources/logo/teamlogo/${m.opponentTeamId}.png`
-      : null;
+      : null);
 
   return (
     <button

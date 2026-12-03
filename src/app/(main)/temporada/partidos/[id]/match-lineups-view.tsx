@@ -47,7 +47,7 @@ export function MatchLineupsView({ match }: MatchLineupsViewProps) {
     );
   }
 
-  const playerStats = match.advancedStats?.playerStats ?? null;
+  const playerStats = match.playerStats ?? match.advancedStats?.playerStats ?? null;
   const homeTactical =
     match.tacticalLineups?.home ??
     match.advancedStats?.tacticalLineups?.home ??

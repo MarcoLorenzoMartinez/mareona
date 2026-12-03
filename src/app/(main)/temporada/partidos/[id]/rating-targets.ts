@@ -91,12 +91,12 @@ export function buildMatchRatingTargets(
     : null;
 
   const sportingTactical = isHomeSporting
-    ? match.advancedStats?.tacticalLineups?.home
+    ? match.tacticalLineups?.home ?? match.advancedStats?.tacticalLineups?.home
     : match.awayLineup?.isSporting
-    ? match.advancedStats?.tacticalLineups?.away
+    ? match.tacticalLineups?.away ?? match.advancedStats?.tacticalLineups?.away
     : null;
 
-  const playerStatsMap = match.advancedStats?.playerStats;
+  const playerStatsMap = match.playerStats ?? match.advancedStats?.playerStats;
 
   const coach: RatingTarget = {
     id: "coach-sporting",

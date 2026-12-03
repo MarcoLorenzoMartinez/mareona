@@ -37,7 +37,12 @@ import {
   fetchEspnSportingRoster,
 } from "./espn.ts";
 import { ensureUniqueShotIds, fetchFotMobAdvancedStats } from "./fotmob.ts";
-import { fetch365ScoresTacticalLineups } from "./scores365.ts";
+import {
+  fetch365ScoresGameForMatch,
+  parse365ScoresTacticalLineups,
+  type TacticalLineupEnrichOptions,
+} from "./scores365.ts";
+import { parse365ScoresPlayerStatsRecord } from "./scores365-player-stats.ts";
 import {
   enrichMatchDetailCrests,
   enrichMatchSummariesCrests,
@@ -583,6 +588,20 @@ const memoryCachedMatchDetails = new Map<
   { data: DomainMatchDetail; expiresAt: number }
 >();
 
+async function fetch365ScoresEnrichment(
+  kickoffAt: string,
+  homeTeamName: string,
+  awayTeamName: string,
+  options: TacticalLineupEnrichOptions
+) {
+  const game = await fetch365ScoresGameForMatch(kickoffAt, homeTeamName, awayTeamName);
+  if (!game) return { tacticalLineups: null, playerStats: null };
+  const tacticalLineups = parse365ScoresTacticalLineups(game, options);
+  const rawPlayerStats = parse365ScoresPlayerStatsRecord(game);
+  const playerStats = Object.keys(rawPlayerStats).length > 0 ? rawPlayerStats : null;
+  return { tacticalLineups, playerStats };
+}
+
 export async function fetchMatchDetail(
   matchId: string,
   supabase?: SupabaseServerClient | null
@@ -609,15 +628,21 @@ export async function fetchMatchDetail(
         !cached.advancedStats?.tacticalLineups &&
         hasLineups &&
         cached.status !== "scheduled";
+      const needsPlayerStatsEnrichment =
+        cached.playerStats === undefined &&
+        !cached.advancedStats?.playerStats &&
+        hasLineups &&
+        cached.status !== "scheduled";
+      const needs365Enrichment = needsTacticalEnrichment || needsPlayerStatsEnrichment;
 
-      if (needsTacticalEnrichment || (cached.advancedStats === undefined && cached.status === "finished")) {
+      if (needs365Enrichment || (cached.advancedStats === undefined && cached.status === "finished")) {
         try {
-          const [advanced, tacticalLineups] = await Promise.all([
+          const [advanced, enrichment365] = await Promise.all([
             cached.advancedStats === undefined && cached.status === "finished"
               ? fetchFotMobAdvancedStats()
               : Promise.resolve(cached.advancedStats ?? null),
-            needsTacticalEnrichment
-              ? fetch365ScoresTacticalLineups(
+            needs365Enrichment
+              ? fetch365ScoresEnrichment(
                   cached.kickoffAt,
                   cached.homeTeam.name,
                   cached.awayTeam.name,
@@ -628,15 +653,34 @@ export async function fetchMatchDetail(
                     awayIsSporting: cached.awayTeam.isSporting,
                   }
                 )
-              : Promise.resolve(cached.tacticalLineups),
+              : Promise.resolve({
+                  tacticalLineups: cached.tacticalLineups ?? null,
+                  playerStats: cached.playerStats ?? null,
+                }),
           ]);
 
-          if (advanced || tacticalLineups || cached.status === "finished") {
+          if (
+            advanced ||
+            enrichment365.tacticalLineups ||
+            enrichment365.playerStats ||
+            cached.status === "finished"
+          ) {
             const enriched: DomainMatchDetail = {
               ...cached,
               ...(advanced !== undefined ? { advancedStats: advanced } : {}),
               ...(needsTacticalEnrichment
-                ? { tacticalLineups: tacticalLineups ?? (cached.status === "finished" ? null : undefined) }
+                ? {
+                    tacticalLineups:
+                      enrichment365.tacticalLineups ??
+                      (cached.status === "finished" ? null : undefined),
+                  }
+                : {}),
+              ...(needsPlayerStatsEnrichment
+                ? {
+                    playerStats:
+                      enrichment365.playerStats ??
+                      (cached.status === "finished" ? null : undefined),
+                  }
                 : {}),
             };
             await setCachedPayload(
@@ -688,10 +732,10 @@ export async function fetchMatchDetail(
       const hasLineups = Boolean(
         detail.homeLineup?.starters.length || detail.awayLineup?.starters.length
       );
-      const [advancedResult, tacticalResult] = await Promise.allSettled([
+      const [advancedResult, enrichmentResult] = await Promise.allSettled([
         fetchFotMobAdvancedStats(),
         hasLineups
-          ? fetch365ScoresTacticalLineups(
+          ? fetch365ScoresEnrichment(
               detail.kickoffAt,
               detail.homeTeam.name,
               detail.awayTeam.name,
@@ -702,13 +746,15 @@ export async function fetchMatchDetail(
                 awayIsSporting: detail.awayTeam.isSporting,
               }
             )
-          : Promise.resolve(null),
+          : Promise.resolve({ tacticalLineups: null, playerStats: null }),
       ]);
 
       const advancedStats =
         advancedResult.status === "fulfilled" ? advancedResult.value : null;
       const tacticalLineups =
-        tacticalResult.status === "fulfilled" ? tacticalResult.value : null;
+        enrichmentResult.status === "fulfilled" ? enrichmentResult.value.tacticalLineups : null;
+      const playerStats =
+        enrichmentResult.status === "fulfilled" ? enrichmentResult.value.playerStats : null;
 
       const finalDetail: DomainMatchDetail = {
         ...(isTimeConfirmedFromSeason === false ? { ...detail, isTimeConfirmed: false } : detail),
@@ -716,6 +762,11 @@ export async function fetchMatchDetail(
           ? { tacticalLineups }
           : detail.status === "finished"
           ? { tacticalLineups: null }
+          : {}),
+        ...(playerStats
+          ? { playerStats }
+          : detail.status === "finished"
+          ? { playerStats: null }
           : {}),
         advancedStats,
       };
