@@ -75,19 +75,19 @@ export function PlayerPhoto({
         <div
           aria-hidden={isDecorative ? "true" : undefined}
           aria-label={!isDecorative ? playerName : undefined}
-          className={`flex shrink-0 items-end justify-center overflow-hidden select-none rounded-xl bg-gradient-to-b from-red-50/60 to-transparent ${sizeClass} ${className}`}
+          className={`flex shrink-0 items-end justify-center overflow-hidden select-none ${sizeClass} ${className}`}
         >
-          {/* Minimalist athletic silhouette in Sporting red tone */}
+          {/* Minimalist athletic bust silhouette matching card cutout proportions without obscuring the dorsal */}
           <svg
-            viewBox="0 0 64 64"
+            viewBox="0 0 120 140"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
-            className="h-28 w-28 text-[var(--primary)] opacity-30"
+            className="h-[92%] w-auto max-w-full text-[var(--primary)] opacity-20"
             aria-hidden="true"
           >
-            <circle cx="32" cy="20" r="9" fill="currentColor" />
+            <ellipse cx="60" cy="30" rx="17" ry="20" fill="currentColor" />
             <path
-              d="M14 52c0-9.941 8.059-18 18-18s18 8.059 18 18v6H14v-6z"
+              d="M51 47c0 6-1 9-5 11-5 3-24 7-31 16-4 6-5 14-5 24v42h100V98c0-10-1-18-5-24-7-9-26-13-31-16-4-2-5-5-5-11H51z"
               fill="currentColor"
             />
           </svg>
